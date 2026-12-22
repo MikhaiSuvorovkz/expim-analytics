@@ -2,6 +2,8 @@
 
 Локальный прототип для собственника товарного бизнеса на Ozon и Wildberries. На дашборде видны прибыль, расходы и остатки. От любой продажи можно перейти к закупочным партиям и проверить расчёт FIFO. Раздел «Склад» показывает остатки на любую дату, движения и залежавшийся товар. Исправлять операции могут только пользователи с этим правом.
 
+**Рабочая версия на время проверки:** [expim.haenphi.com](https://expim.haenphi.com). Логин и пароль переданы вместе с заданием.
+
 [Задание](docs/assignment.md) · [Архитектура и модель данных](docs/architecture.md) · [Развитие и эксплуатация](docs/operations.md) · [SQL отчёта](services/operations/journal.sql) · Автотесты [отчёта](services/analytics/overview.test.ts), [склада](services/analytics/warehouse.test.ts) и [API](services/operations/api.test.ts)
 
 ## Что сделано
