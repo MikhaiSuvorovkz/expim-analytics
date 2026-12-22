@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Catalog, Filters, Input, Market, Operation } from '../../shared/contracts'
 import { MarketFilter } from './MarketFilter'
 import { Editor } from './Editor'
+import { OrderDetail } from './Plan'
 import { Reconciliation } from './Reconciliation'
 import { ReturnForm } from './ReturnForm'
 import { ChangeLog } from './History'
@@ -38,6 +39,7 @@ function title(panel: Panel) {
   }
   if ('add' in panel) return 'Новая операция'
   if ('compare' in panel) return 'Сверка · ' + panel.compare
+  if ('order' in panel) return 'План закупок · ' + panel.order.item.name
   if ('expenseType' in panel) return panel.expenseType.name
   if ('edit' in panel) return 'Исправление · ' + label(panel.edit)
   if ('remove' in panel) return 'Удаление · ' + label(panel.remove)
@@ -76,6 +78,7 @@ export function Drawer(props: Props) {
   const compare = typeof panel === 'object' && 'compare' in panel ? panel.compare : undefined
   return <Modal ref={ref} title={title(panel)} size={compare ? 'wide' : undefined} busy={busy} close={close} back={back}>
       {compare ? <Reconciliation {...props} marketplace={compare}/> :
+        typeof panel === 'object' && 'order' in panel ? <OrderDetail {...props} order={panel.order}/> :
         typeof panel === 'object' && 'returnFor' in panel ? <ReturnForm {...props} sale={panel.returnFor} busy={busy} setBusy={setBusy}/> :
         operation?.kind === 'return' ? <ReturnForm {...props} operation={operation} sale={props.data.sales.find(s => s.id === operation.saleId)}
           busy={busy} setBusy={setBusy}/> :

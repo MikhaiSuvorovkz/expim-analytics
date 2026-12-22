@@ -6,18 +6,24 @@ export function shift(day: string, by: number) {
 
 export type Order = {
   item: StockItem
+  on: string; lead: number; reserve: number // условия расчёта: день, срок доставки и запас
+  lasts: number // на сколько полных дней хватит остатка
+  wait: number // сколько дней ещё можно не заказывать
   by: string // последний день, когда ещё можно заказать без перерыва в продажах
   late: boolean // даже срочный заказ приедет после того, как товар закончится
+  need: number // сколько продадим до заказа, за время доставки и за дни запаса
   quantity: number
   total: number // по цене последней закупки
 }
 // Заказ должен приехать к моменту, когда товар закончится, и дать запас ещё на `reserve` дней продаж.
 export function plan(items: StockItem[], on: string, lead: number, reserve: number): Order[] {
-  return items.filter(item => item.perDay > 0).map(item => {
-    const spare = Math.floor(item.stock / item.perDay) - lead
-    const wait = Math.max(0, spare)
-    // Небольшая поправка убирает лишнюю штуку из-за двоичной дроби.
-    const quantity = Math.max(1, Math.ceil(item.perDay * (wait + lead + reserve) - item.stock - 1e-9))
-    return { item, by: shift(on, wait), late: spare < 0, quantity, total: quantity * (item.lastPrice ?? 0) }
+  return items.filter(item => item.recent.units > 0).map(item => {
+    // Делим целые числа в конце, чтобы дробь «продаж в день» не добавила лишнюю штуку.
+    const { units, days } = item.recent
+    const lasts = Math.floor(item.cover!)
+    const wait = Math.max(0, lasts - lead)
+    const need = Math.ceil(units * (wait + lead + reserve) / days)
+    const quantity = need - item.stock
+    return { item, on, lead, reserve, lasts, wait, by: shift(on, wait), late: lasts < lead, need, quantity, total: quantity * (item.lastPrice ?? 0) }
   }).sort((a, b) => a.by.localeCompare(b.by) || Number(b.late) - Number(a.late) || b.total - a.total)
 }

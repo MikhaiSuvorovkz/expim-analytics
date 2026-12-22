@@ -70,4 +70,10 @@ it('plans the next order from the sales pace, delivery time and last purchase pr
   expect(rest).toEqual([])
   // Срок поставки 7 дней: заказать нужно сегодня, но перерыва в продажах ещё не будет.
   expect(plan(items, '2026-12-22', 7, 30)[0]).toMatchObject({ by: '2026-12-22', late: false })
+  // Числа для объяснения. Сроки можно задать любые: 3 продажи за 22 дня, на 21 + 45 дней нужно ровно 9 шт.
+  expect(a).toMatchObject({ lasts: 7, wait: 0, need: 6 })
+  expect(b).toMatchObject({ lasts: 28, wait: 14, need: 7 })
+  expect(plan(items, '2026-12-22', 21, 45)[0]).toMatchObject({ need: 9, quantity: 8 })
+  // Даже при самом маленьком запасе план не предлагает заказать ноль.
+  expect(plan(items, '2026-12-22', 1, 1).map(o => o.quantity)).toEqual([1, 1])
 })

@@ -134,6 +134,8 @@ i { display:inline-block; width:9px; height:9px; border-radius:50%; flex:none }
 .day-picker .link { min-height:36px; padding:0 10px }
 .day-picker .link:disabled { cursor:default; opacity:.4; background:none }
 .limit { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px }
+.days { display:flex; align-items:center; gap:7px; color:var(--muted); font-size:13px }
+.days input { width:52px; height:36px; padding:0 6px; border:1px solid #dfdfdc; border-radius:10px; background:white; color:#222220; font-size:14px; font-weight:600; text-align:center }
 :is(.warehouse,.moves) td small { display:block; font-size:12px; color:var(--muted) }
 .moves .type small { display:none }
 .pill.amber { background:#fff1da; color:#8f5600 }
@@ -404,6 +406,7 @@ form > .primary { width:100%; margin-top:16px; min-height:45px; font-size:14px }
   .moves .type svg, .people .muted { display:none }
   .report .moves :is(th,td):not(:first-child) { padding-left:3px }
   .day-picker, .limit { width:100% }
+  .days input { font-size:16px }
   .limit .segments { flex:1 }
   .limit .filter { flex:1 1 130px }
   .report .section-top > .segments { width:100% }

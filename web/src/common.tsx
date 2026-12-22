@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ChevronRight, Package } from 'lucide-react'
-import type { Catalog, Channel, ExpenseType, Input, Market, Metrics, Operation, Overview, Permission, Product, Sold } from '../../shared/contracts'
+import type { Catalog, Channel, ExpenseType, Input, Market, Metrics, Operation, Overview, Permission, Product, Sold, StockItem } from '../../shared/contracts'
+import type { Order } from '../../shared/plan'
 
 export const pages = ['Дашборд', 'Товары', 'Склад', 'Площадки', 'Операции', 'Загрузка', 'Пользователи'] as const
 export type Page = typeof pages[number]
@@ -10,7 +11,7 @@ export const names = {
 }
 export type Metric = keyof typeof names
 export const kinds: Record<Input['kind'], string> = { receipt: 'Поступление', sale: 'Продажа', return: 'Возврат' }
-export type Panel = 'new' | { add: { productId?: number; date: string } } | { compare: Market } | 'changes' | 'help' | 'dates' | 'markets' | { expenseType: ExpenseType } | Catalog | Metric | Product | Channel | Operation | { edit: Operation } | { remove: Operation } | { returnFor: Sold }
+export type Panel = 'new' | { add: { productId?: number; date: string } } | { compare: Market } | { order: Order } | 'changes' | 'help' | 'dates' | 'markets' | { expenseType: ExpenseType } | Catalog | Metric | Product | Channel | Operation | { edit: Operation } | { remove: Operation } | { returnFor: Sold }
 export type View = {
   data: Overview
   open: (panel: Panel) => void
@@ -50,6 +51,27 @@ export function Segments({ labels, value, change }: { labels: ReactNode[]; value
   return <div className="segments">{labels.map((label, i) =>
     <button key={i} type="button" aria-pressed={value === i} onClick={() => change(i)}>{label}</button>)}</div>
 }
+// Число дней: любое вручную или одно из частых одним нажатием.
+const most = 365
+export function Days({ label, presets, value, change }: { label: string; presets: number[]; value: number; change: (n: number) => void }) {
+  const [draft, setDraft] = useState<string>() // пока поле заполняют, оно может быть пустым
+  function type(text: string) {
+    const n = Math.min(most, Number(text.replace(/\D/g, '')))
+    if (n) change(n)
+    setDraft(n ? String(n) : '')
+  }
+  return <div className="limit"><label className="days">{label}
+    <input inputMode="numeric" autoComplete="off" value={draft ?? value} onFocus={e => e.target.select()}
+      onChange={e => type(e.target.value)} onBlur={() => setDraft(undefined)}/> дн.</label>
+    <Segments labels={presets} value={presets.indexOf(value)} change={i => change(presets[i])}/></div>
+}
+// Выбор остаётся в браузере, чтобы свой срок не вводить каждый раз.
+export function useDays(name: string, initial: number) {
+  const [value, set] = useState(() => Number(localStorage.getItem(name)) || initial)
+  return [value, (n: number) => { localStorage.setItem(name, String(n)); set(n) }] as const
+}
+export const days = (n: number) => n + ' ' + plural(n, 'день', 'дня', 'дней')
+export const rate = (item: StockItem) => item.perDay.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' шт. в день'
 export const productOf = (data: Overview, id: number) => data.products.find(p => p.id === id)!
 export function Brand({ market }: { market: Market }) {
   const style = market === 'Ozon' || market === 'WB' ? market : 'other-market'

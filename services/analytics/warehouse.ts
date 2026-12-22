@@ -71,7 +71,8 @@ export function warehouse(journal: Journal, on: string, from = ''): Warehouse {
     const oldest = queues.get(item.id)!.lots.find(lot => lot.left > 0)?.date ?? null
     // Простой считаем с последней продажи либо с момента, когда товар снова появился.
     const active = item.lastSale > item.since ? item.lastSale : item.since
-    const perDay = item.first ? Math.max(0, item.recent) / Math.min(window, daysBetween(item.first, on) + 1) : 0
+    const recent = { units: Math.max(0, item.recent), days: item.first ? Math.min(window, daysBetween(item.first, on) + 1) : 0 }
+    const perDay = recent.days ? recent.units / recent.days : 0
     return {
       id: item.id, name: item.name, stock: item.stock, value: item.value,
       opening: item.opening, received: item.received, shipped: item.shipped, returned: item.returned,
@@ -79,7 +80,7 @@ export function warehouse(journal: Journal, on: string, from = ''): Warehouse {
       age: oldest ? daysBetween(oldest, on) : null,
       idle: item.stock ? daysBetween(active, on) : null,
       sold: item.totalIn ? item.totalOut / item.totalIn : null,
-      perDay, cover: perDay ? item.stock / perDay : null, lastPrice: item.lastPrice,
+      recent, perDay, cover: recent.units ? item.stock * recent.days / recent.units : null, lastPrice: item.lastPrice,
     }
   })
   return { on, totals, days, moves, items: rows }

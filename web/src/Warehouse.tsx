@@ -4,7 +4,7 @@ import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Too
 import { validDate, type StockDay, type StockItem, type Warehouse as Stock } from '../../shared/contracts'
 import { shift } from '../../shared/plan'
 import { api, failure } from './api'
-import { Arrow, Brand, Empty, ProductName, Segments, date, kinds, money, percent, plural, productOf, short, type View } from './common'
+import { Arrow, Brand, Days, Empty, ProductName, Segments, date, days, kinds, money, percent, plural, productOf, rate, short, useDays, type View } from './common'
 import { CatalogPicker } from './Picker'
 import { Plan } from './Plan'
 import { icons } from './Tables'
@@ -15,10 +15,8 @@ type Props = View & {
   current: string // дата, на которую склад показывается без фильтра
   setDay: (day: string) => void
 }
-const thresholds = [7, 14, 30]
 const soon = 7
 const color = '#008973'
-const days = (n: number) => n + ' ' + plural(n, 'день', 'дня', 'дней')
 
 // Между операциями остаток не меняется. Заполняем пропуски, чтобы навести курсор можно было на любой день.
 function calendar(events: StockDay[], until: string) {
@@ -87,7 +85,7 @@ function Attention({ items, pick }: { items: StockItem[]; pick: (id: number) => 
     slowest && { Icon: TrendingDown, label: 'Хуже всего продаётся', item: slowest,
       value: percent(slowest.sold!, 1), note: 'Продано от всего поступившего' },
     ending && { Icon: PackageCheck, label: 'Скоро закончится', item: ending,
-      value: ending.cover! < 1 ? 'меньше дня' : '≈ ' + days(Math.round(ending.cover!)), note: 'При темпе ' + rate(ending) },
+      value: ending.cover! < 1 ? 'меньше дня' : '≈ ' + days(Math.floor(ending.cover!)), note: 'При темпе ' + rate(ending) },
   ].filter(row => !!row)
   return <section className="card breakdown">
     <div className="section-top"><h2>На что обратить внимание</h2></div>
@@ -100,7 +98,6 @@ function Attention({ items, pick }: { items: StockItem[]; pick: (id: number) => 
       </button>)}</div>
   </section>
 }
-const rate = (item: StockItem) => item.perDay.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' шт. в день'
 
 function state(item: StockItem, limit: number): [string, string] {
   if (!item.stock) return ['Нет в наличии', '']
@@ -126,7 +123,7 @@ export function Warehouse(props: Props) {
   const { data, open, on, from, current, revision, setDay } = props
   const [stock, setStock] = useState<Stock>()
   const [error, setError] = useState('')
-  const [limit, setLimit] = useState(1)
+  const [limit, setLimit] = useDays('stale-after', 14)
   const [type, setType] = useState(0)
   const [productId, setProduct] = useState(0)
   const log = useRef<HTMLElement>(null)
@@ -143,7 +140,7 @@ export function Warehouse(props: Props) {
   if (!stock) return <div className="empty">Загружаем склад…</div>
 
   const { totals: t, items } = stock
-  const stale = items.filter(i => i.stock > 0 && i.idle! >= thresholds[limit])
+  const stale = items.filter(i => i.stock > 0 && i.idle! >= limit)
   const pick = (id: number) => open(productOf(data, id))
   const show = (next: number) => { setType(next); setProduct(0); log.current?.scrollIntoView({ behavior: 'smooth' }) }
   const moves = stock.moves.filter(m => (!type || m.kind === (['receipt', 'sale', 'return'] as const)[type - 1]) && (!productId || m.productId === productId)).reverse()
@@ -165,19 +162,18 @@ export function Warehouse(props: Props) {
       <div className="card metric expenses">
         <span className="metric-label"><span className="badge-icon"><Hourglass size={17}/></span>Залежалось</span>
         <strong className="amount">{money(stale.reduce((sum, i) => sum + i.value, 0))}</strong>
-        <span className="caption"><b>{stale.length} {plural(stale.length, 'товар', 'товара', 'товаров')}</b> без продаж от {thresholds[limit]} дней</span>
+        <span className="caption"><b>{stale.length} {plural(stale.length, 'товар', 'товара', 'товаров')}</b> без продаж от {limit} {plural(limit, 'дня', 'дней', 'дней')}</span>
       </div>
     </div>
     <div className="charts"><History stock={stock} {...{ on, current, setDay }}/><Attention items={items} pick={pick}/></div>
     <section className="card report">
       <div className="section-top"><h2>Склад на дату</h2><DayPicker {...{ on, current, setDay }}/>
-        <div className="limit"><span className="muted">Залежался, если нет продаж</span>
-          <Segments labels={thresholds.map(n => n + ' дн.')} value={limit} change={setLimit}/></div></div>
+        <Days label="Залежался, если нет продаж" presets={[7, 14, 30]} value={limit} change={setLimit}/></div>
       <div className="scroll"><table className="warehouse">
         <thead><tr><th>Товар</th>{from && <th>На начало</th>}<th>Поступило</th><th>Отгружено</th><th>Остаток</th><th>Продано</th>
           <th>Без продаж</th><th>Хватит на</th><th>Состояние</th><th/></tr></thead>
         <tbody>{items.map(item => {
-          const [label, tone] = state(item, thresholds[limit])
+          const [label, tone] = state(item, limit)
           return <tr key={item.id} onClick={() => pick(item.id)}>
             <td><button><ProductName item={item}/></button></td>
             {from && <td>{item.opening} шт.</td>}
@@ -185,14 +181,14 @@ export function Warehouse(props: Props) {
             <td><b>{item.stock} шт.</b><small>{money(item.value)}</small></td>
             <td>{item.sold === null ? '—' : percent(item.sold, 1)}</td>
             <td>{item.idle === null ? '—' : days(item.idle)}{item.stock > 0 && <small>{item.lastSale ? 'продажа ' + short(item.lastSale) : 'продаж не было'}</small>}</td>
-            <td title={item.perDay ? rate(item) : undefined}>{item.cover === null || !item.stock ? '—' : item.cover < 1 ? 'меньше дня' : '≈ ' + days(Math.round(item.cover))}</td>
+            <td title={item.perDay ? rate(item) : undefined}>{item.cover === null || !item.stock ? '—' : item.cover < 1 ? 'меньше дня' : '≈ ' + days(Math.floor(item.cover))}</td>
             <td><span className={'pill ' + tone}>{label}</span></td><td><Arrow/></td>
           </tr>
         })}</tbody>
       </table></div>
       <div className="table-note">Склад общий для всех площадок. «Продано» — доля от всего поступившего. «Хватит на» считаем по средним продажам за последние 30 дней.</div>
     </section>
-    <Plan items={items} on={on} pick={pick}/>
+    <Plan items={items} on={on} open={open}/>
     <section className="card report" ref={log}>
       <div className="section-top"><h2>Движения товара</h2>
         <div className="limit"><Segments labels={['Все', 'Поступления', 'Отгрузки', 'Возвраты']} value={type} change={setType}/>

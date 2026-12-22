@@ -91,6 +91,11 @@ dialog[open] { animation:appear .16s ease-out }
 .verdict.same svg { color:var(--green) }
 .verdict.apart { background:#fff2ea }
 .verdict.apart :is(svg,strong) { color:#ac3603 }
+.reasons { display:grid; gap:14px; margin:16px 0; padding:0; list-style:none; counter-reset:reason; font-size:14px; line-height:1.5; color:#4d4d4a }
+.reasons li { position:relative; padding-left:36px; counter-increment:reason }
+.reasons li::before { content:counter(reason); position:absolute; left:0; top:0; width:24px; height:24px; border-radius:50%; background:#fff2ea; color:#ac3603; font-size:12px; font-weight:600; line-height:24px; text-align:center }
+.reasons b { display:block; color:#222220 }
+.reasons ~ .actions { flex-wrap:wrap }
 .apart-list { margin-bottom:12px; border:1px solid var(--border); border-radius:12px; overflow:clip }
 .apart-head, .apart-row summary { display:grid; grid-template-columns:16px minmax(0,1fr) minmax(0,1.45fr) 88px; align-items:center; gap:2px 12px; padding:9px 14px }
 .apart-head { background:#fafaf9; color:var(--muted); font-size:12px }

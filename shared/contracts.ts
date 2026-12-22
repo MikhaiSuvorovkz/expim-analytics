@@ -79,7 +79,8 @@ export type StockItem = {
   age: number | null // сколько дней она лежит
   idle: number | null // сколько дней товар в наличии, но не продаётся
   sold: number | null // доля проданного от всего поступившего
-  perDay: number // средние продажи в день за последние 30 дней
+  recent: { units: number; days: number } // продано за последние 30 дней или с первого поступления, если оно было позже
+  perDay: number // средние продажи в день за эти дни
   cover: number | null // на сколько дней хватит остатка
   lastPrice: number | null // цена последней закупки
 }
