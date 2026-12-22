@@ -1,0 +1,75 @@
+name: expim-analytics
+
+x-dev: &dev
+  image: expim-analytics-dev:local
+  pull_policy: never
+  init: true
+  volumes:
+    - ./services:/app/services:ro
+    - ./web:/app/web:ro
+    - ./shared:/app/shared:ro
+    - ./vite.config.ts:/app/vite.config.ts:ro
+    - ./tsconfig.json:/app/tsconfig.json:ro
+
+x-api-check: &api-check
+  test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))"]
+  interval: 10s
+  timeout: 4s
+  retries: 5
+  start_period: 20s
+  start_interval: 2s
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: expim
+      POSTGRES_DB: expim
+      POSTGRES_PASSWORD: ${EXPIM_DB_PASSWORD:-expim_local_only}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "expim", "-d", "expim"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  operations:
+    <<: *dev
+    build: .
+    command: npm run operations
+    environment:
+      PGHOST: db
+      PGUSER: expim
+      PGDATABASE: expim
+      PGPASSWORD: ${EXPIM_DB_PASSWORD:-expim_local_only}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck: *api-check
+
+  analytics:
+    <<: *dev
+    command: npm run analytics
+    environment:
+      OPERATIONS_URL: http://operations:3000
+    depends_on:
+      operations:
+        condition: service_healthy
+    healthcheck: *api-check
+
+  web:
+    <<: *dev
+    command: npm run web
+    ports:
+      - "127.0.0.1:${EXPIM_PORT:-5186}:5173"
+    depends_on:
+      analytics:
+        condition: service_healthy
+    healthcheck:
+      <<: *api-check
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/').then(r=>process.exit(r.ok?0:1))"]
+
+volumes:
+  pgdata:
