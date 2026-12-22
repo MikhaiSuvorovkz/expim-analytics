@@ -1,4 +1,4 @@
-import type { Journal, Lot, Sold } from './contracts'
+import type { Journal, Lot, Sale, Sold } from './contracts'
 
 export class InsufficientStock extends Error {}
 export function exact(n: number) {
@@ -12,9 +12,9 @@ export function order(a: Move, b: Move) {
 }
 type Move = { date: string; kind: string; id: number }
 
-// One queue per product.
-export function fifo(journal: Journal, until?: string) {
-  const queues = new Map(journal.products.map(p => [p.id, { lots: [] as Lot[], head: 0 }]))
+// One queue per product. By default a shortage is an error. With `short` the sale is reported and skipped.
+export function fifo(journal: Journal, until?: string, short?: (sale: Sale, available: number) => void) {
+  const queues = new Map(journal.products.map(p => [p.id, { lots: [] as Lot[], head: 0, stock: 0 }]))
   const moves = [...journal.receipts, ...journal.sales].sort(order)
   const sales: Sold[] = []
   // Bound both sides separately so any subset of the journal fits in integer kopecks.
@@ -27,17 +27,23 @@ export function fifo(journal: Journal, until?: string) {
     if (move.kind === 'receipt') {
       totalOut = exact(totalOut + exact(move.quantity * move.price))
       lots.push({ ...move, left: move.quantity })
+      queue.stock = exact(queue.stock + move.quantity)
       continue
     }
+    if (queue.stock < move.quantity) {
+      if (short) {
+        short(move, queue.stock)
+        continue
+      }
+      const date = move.date.split('-').reverse().join('.')
+      throw new InsufficientStock('На ' + date + ' для продажи «' + journal.products.find(p => p.id === move.productId)!.name + '» не хватает ' + (move.quantity - queue.stock) + ' шт. Проверьте дату и поступления.')
+    }
+    queue.stock -= move.quantity
     let need = move.quantity
     let cost = 0
     const allocations: Sold['allocations'] = []
     while (need > 0) {
       const lot = lots[queue.head]
-      if (!lot) {
-        const date = move.date.split('-').reverse().join('.')
-        throw new InsufficientStock('На ' + date + ' для продажи «' + journal.products.find(p => p.id === move.productId)!.name + '» не хватает ' + need + ' шт. Проверьте дату и поступления.')
-      }
       const quantity = Math.min(lot.left, need)
       cost = exact(cost + exact(quantity * lot.price))
       allocations.push({ receiptId: lot.id, date: lot.date, price: lot.price, quantity })

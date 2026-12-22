@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   user_id integer NOT NULL REFERENCES users,
   expires_at timestamptz NOT NULL
 );
--- Полные снимки операции до и после. У новой операции before пустой.
+-- Полные снимки операции до и после. У новой операции пуст before, у удалённой — after.
 CREATE TABLE IF NOT EXISTS operation_changes (
   id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   kind text NOT NULL CHECK (kind IN ('receipt', 'sale')),
@@ -28,13 +28,26 @@ CREATE TABLE IF NOT EXISTS operation_changes (
   user_id integer NOT NULL REFERENCES users,
   changed_at timestamptz NOT NULL DEFAULT now(),
   before jsonb,
-  after jsonb NOT NULL
+  after jsonb
 );
 CREATE INDEX IF NOT EXISTS operation_changes_target ON operation_changes (kind, operation_id, id);
 
+-- Базы, созданные до появления удаления. Право один раз получают роли, которые управляют доступом.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_attribute
+    WHERE attrelid = 'operation_changes'::regclass AND attname = 'after' AND attnotnull
+  ) THEN
+    ALTER TABLE operation_changes ALTER COLUMN after DROP NOT NULL;
+    UPDATE roles SET permissions = array_append(permissions, 'operations.delete')
+      WHERE 'users.manage' = ANY(permissions) AND NOT 'operations.delete' = ANY(permissions);
+  END IF;
+END $$;
+
 INSERT INTO roles (name, permissions)
   SELECT name, permissions FROM (VALUES
-    (1, 'Администратор', ARRAY['operations.create', 'operations.edit', 'catalog.create', 'users.manage']),
+    (1, 'Администратор', ARRAY['operations.create', 'operations.edit', 'operations.delete', 'catalog.create', 'users.manage']),
     (2, 'Менеджер', ARRAY['operations.create', 'catalog.create']),
     (3, 'Наблюдатель', ARRAY[]::text[])
   ) AS defaults(position, name, permissions)

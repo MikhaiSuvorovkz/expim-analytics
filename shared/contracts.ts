@@ -77,6 +77,7 @@ export type Warehouse = {
 export const permissions = {
   'operations.create': 'Добавлять операции',
   'operations.edit': 'Исправлять операции',
+  'operations.delete': 'Удалять операции',
   'catalog.create': 'Добавлять товары, площадки и виды расходов',
   'users.manage': 'Управлять пользователями и ролями',
 } as const
@@ -84,7 +85,15 @@ export type Permission = keyof typeof permissions
 export type Role = { id: number; name: string; permissions: Permission[] }
 export type Account = { id: number; name: string; login: string; roleId: number; active: boolean }
 export type User = { id: number; name: string; login: string; role: string; permissions: Permission[] }
-export type Change = { id: number; at: string; user: string; before: Input | null; after: Input }
+// before пуст у новой операции, after — у удалённой.
+export type Change = {
+  id: number; kind: Input['kind']; operationId: number
+  at: string; user: string; before: Input | null; after: Input | null
+}
+// Одна правка из пакета. after: null удаляет операцию.
+export type Correction = { kind: Input['kind']; id: number; after: Input | null }
+// Продажа, которой после правки не хватает товара. available — сколько штук ей доступно.
+export type Affected = { id: number; sale: Omit<Sale, 'id'>; available: number }
 export const minPassword = 8
 
 export function validDate(value: unknown): value is string {

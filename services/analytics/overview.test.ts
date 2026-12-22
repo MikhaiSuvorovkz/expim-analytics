@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { overview } from './overview'
+import { fifo } from '../../shared/fifo'
 import type { Journal } from '../../shared/contracts'
 
 function costs(...values: number[]) {
@@ -77,4 +78,12 @@ it('reprices later sales for a backdated receipt and blocks a future deficit', (
   expect(revised.totals.profit).toBe(211000)
   const extra = { ...journal.sales[0], id: 4, date: '2026-12-03' }
   expect(() => overview({ ...journal, sales: [...journal.sales, extra] })).toThrow('06.12.2026')
+})
+
+it('reports every sale without stock and lets later smaller sales use what is left', () => {
+  const extra = { ...journal.sales[1], id: 4, date: '2026-12-05', quantity: 9 }
+  const short: [number, number][] = []
+  const { sales } = fifo({ ...journal, sales: [...journal.sales, extra] }, undefined, (sale, left) => short.push([sale.id, left]))
+  expect(short).toEqual([[4, 2]])
+  expect(sales.map(s => s.id)).toEqual([1, 2, 3])
 })
