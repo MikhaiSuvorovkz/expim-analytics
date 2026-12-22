@@ -124,6 +124,7 @@ export type SourceLine = {
   marketplace: Market; externalId: string; kind: 'sale' | 'return'
   sku: string; title: string; date: string; quantity: number
   payout: number // к выплате: выручка минус удержания
+  productId?: number | null // товар, с которым связан артикул
   status: SourceStatus; note: string
 }
 export type ImportLine = SourceLine & { operationId: number | null; before: Input | null; after: Input | null }
@@ -134,10 +135,23 @@ export type ImportReport = {
   lines: ImportLine[]
 }
 type Side = { count: number; payout: number }
+export type Version = {
+  productId: number | null; date: string; quantity: number; price: number; good: boolean
+  items: Partial<Record<ExpenseKey, number>>
+  payout: number
+}
+// Операция по данным площадки и по данным учёта. `ours` пусто, если в учёте её нет.
+export type Compared = SourceLine & {
+  operationId: number | null
+  theirs: Version
+  ours: Version | null
+  different: (Exclude<keyof Version, 'items' | 'payout'> | ExpenseKey)[]
+}
+export type Reconciled = { marketplace: Market; theirs: Side; ours: Side; differences: number }
 export type Imports = {
   next: string // что пришлёт площадка при следующей загрузке
   waiting: SourceLine[]
-  sources: { marketplace: Market; theirs: Side; ours: Side }[]
+  sources: Reconciled[]
   log: ImportReport[]
 }
 export const minPassword = 8

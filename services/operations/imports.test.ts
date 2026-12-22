@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { Change, ImportReport, Imports, Input } from '../../shared/contracts'
+import type { Change, Compared, ImportReport, Imports, Input } from '../../shared/contracts'
 import { fifo, profitOf } from '../../shared/fifo'
 import { ozon } from './adapters'
 import { sandbox } from './sandbox'
@@ -22,6 +22,8 @@ describe.skipIf(!process.env.PGHOST)('marketplace import', () => {
   const url = '/api/operations/imports'
   const load = async () => (await test.call('manager', 'POST', url)).body as ImportReport
   const state = async () => (await test.call('manager', 'GET', url)).body as Imports
+  const compared = async (marketplace: string) =>
+    (await test.call('manager', 'GET', url + '/lines?marketplace=' + marketplace)).body as Compared[]
   const counts = ({ added, changed, repeated }: ImportReport) => [added, changed, repeated]
   const waiting = async () => (await state()).waiting.map(w => [w.externalId, w.status])
   const saleOf = async (externalId: string) => (await test.journal()).sales.find(s => s.externalId === externalId)!
@@ -33,6 +35,11 @@ describe.skipIf(!process.env.PGHOST)('marketplace import', () => {
     expect(report.profit).toEqual({ before: 161000, after: 161000 + 42000 + 30000 })
     expect(await waiting()).toEqual([['d42.r2b7e9', 'sku']])
     expect((await test.journal()).pending).toBe(1)
+    const wb = await compared('WB')
+    expect(wb.map(l => [l.externalId, !!l.ours, l.different])).toEqual([['d41.r8f3c1', true, []], ['d42.r2b7e9', false, []]])
+    expect(wb[1].theirs).toMatchObject({ productId: null, price: 125000, payout: 106500 })
+    expect((await test.call('manager', 'GET', url + '/lines?marketplace=Avito')).status).toBe(404)
+    expect((await test.call(undefined, 'GET', url + '/lines?marketplace=WB')).status).toBe(401)
     expect(await saleOf('d41.r8f3c1')).toMatchObject({ productId: 1, marketplace: 'WB', price: 150000, expenses: 20000 })
   })
 
@@ -63,7 +70,7 @@ describe.skipIf(!process.env.PGHOST)('marketplace import', () => {
     expect(last).toMatchObject({ source: 'WB', user: 'Менеджер' })
   })
 
-  it('imports the rest when one sale lacks stock and retries it after a receipt', async () => {
+  it('imports the rest when one sale lacks stock and accounts for it right after a receipt', async () => {
     const report = await load()
     expect(counts(report)).toEqual([2, 0, 5])
     expect((await test.journal()).returns.at(-1)).toMatchObject({ good: false, marketplace: 'WB', revenue: -150000, expenses: -15500 })
@@ -71,8 +78,8 @@ describe.skipIf(!process.env.PGHOST)('marketplace import', () => {
     expect((await state()).sources[0]).toMatchObject({ theirs: { count: 4 }, ours: { count: 3 } })
 
     await test.call('manager', 'POST', '/api/operations', { kind: 'receipt', date: '2026-12-12', productId: 1, quantity: 5, price: 90000 })
-    expect(counts(await load())).toEqual([0, 0, 7])
     expect(await waiting()).toEqual([])
+    expect(counts(await load())).toEqual([0, 0, 7])
     const before = await test.journal()
     const again = await load()
     expect([counts(again), again.lines, again.profit.after]).toEqual([[0, 0, 7], [], again.profit.before])
@@ -89,7 +96,15 @@ describe.skipIf(!process.env.PGHOST)('marketplace import', () => {
     await load()
     expect(await waiting()).toEqual([['d41.r8f3c1', 'manual']])
     expect((await saleOf('d41.r8f3c1')).price).toBe(140000)
-    const choose = (accept: boolean) => test.call('admin', 'POST', url + '/resolve', { marketplace: 'WB', externalId: 'd41.r8f3c1', accept })
+    // В сверке видно, чем именно отличаются данные. Возврат берёт цену из продажи, поэтому расходится вместе с ней.
+    const apart = (await compared('WB')).filter(l => l.different.length)
+    expect(apart.map(l => [l.kind, l.different, l.theirs.price, l.ours!.price])).toEqual([
+      ['sale', ['price'], 150000, 140000], ['return', ['price'], 150000, 140000],
+    ])
+    expect((await state()).sources.map(s => [s.marketplace, s.differences])).toEqual([['Ozon', 0], ['WB', 2]])
+    const resolve = (marketplace: string, externalId: string, accept: boolean) =>
+      test.call('admin', 'POST', url + '/resolve', { marketplace, externalId, accept })
+    const choose = (accept: boolean) => resolve('WB', 'd41.r8f3c1', accept)
     expect((await test.call('manager', 'POST', url + '/resolve', {})).status).toBe(403)
     await choose(false)
     expect([await waiting(), (await saleOf('d41.r8f3c1')).price]).toEqual([[], 140000])
@@ -97,6 +112,13 @@ describe.skipIf(!process.env.PGHOST)('marketplace import', () => {
     await load()
     await choose(true)
     expect([await waiting(), (await saleOf('d41.r8f3c1')).price]).toEqual([[], 150000])
+
+    // Удалённую по ошибке операцию можно вернуть прямо из сверки.
+    await test.correct('admin', { kind: 'sale', id: (await saleOf('0139-1187-1')).id, after: null })
+    const missing = async () => (await compared('Ozon')).filter(l => !l.ours).map(l => l.externalId)
+    expect(await missing()).toEqual(['0139-1187-1'])
+    await resolve('Ozon', '0139-1187-1', true)
+    expect([await missing(), (await state()).sources.map(s => s.differences)]).toEqual([[], [0, 0]])
   })
 
   it('removes only imported operations on reset', async () => {

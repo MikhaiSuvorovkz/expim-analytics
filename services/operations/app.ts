@@ -3,7 +3,7 @@ import type pg from 'pg'
 import { validName, type Change, type Correction, type Input } from '../../shared/contracts'
 import { access, seedUsers } from './access'
 import { cleanName, handleErrors, positive, Refusal, transaction } from './http'
-import { imports } from './imports'
+import { imports, retry } from './imports'
 import { journal, read, save, tables, valid } from './store'
 
 const catalogs = {
@@ -45,6 +45,7 @@ export async function build(db: pg.Pool, logger = true) {
     async ({ body, user }, reply) => {
       if (!valid(body)) throw new Refusal(400, invalid)
       const [id] = await transaction(db, client => save(client, [{ kind: body.kind, after: body }], user.id))
+      await retry(app, db, user.id)
       return reply.code(201).send({ id })
     })
 
@@ -61,6 +62,7 @@ export async function build(db: pg.Pool, logger = true) {
       if (needed && !user.permissions.includes(permission)) throw new Refusal(403, 'Недостаточно прав для этого действия')
     }
     await transaction(db, client => save(client, changes, user.id))
+    await retry(app, db, user.id)
     return { ok: true }
   })
 

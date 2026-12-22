@@ -1,32 +1,30 @@
 import { createHash } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type pg from 'pg'
-import type { ImportLine, ImportReport, Imports, Input, Journal, SourceLine, SourceStatus } from '../../shared/contracts'
+import type { Compared, ImportLine, ImportReport, Imports, Input, Journal, Reconciled, SourceLine, SourceStatus } from '../../shared/contracts'
 import { InsufficientStock, InvalidReturn, profitOf } from '../../shared/fifo'
 import { ozon, wildberries, type Incoming } from './adapters'
 import { positive, Refusal, transaction } from './http'
+import { compare, matches, payout } from './reconcile'
 import { days, idle, known, sandbox } from './sandbox'
 import { journal, same, save, snapshot, valid, type Row } from './store'
 
 type Client = pg.Pool | pg.PoolClient
 type Stored = {
   marketplace: string; externalId: string; kind: 'sale' | 'return'; data: Incoming
-  status: SourceStatus | 'new'; note: string; operationId: number | null; applied: Input | null
+  status: SourceStatus | 'new'; note: string; operationId: number | null; applied: Input | null; productId: number | null
 }
 const adapters = [ozon, wildberries]
-const select = `SELECT marketplace, external_id AS "externalId", kind, data, status, note, operation_id AS "operationId", applied
-  FROM source_operations`
+const select = `SELECT marketplace, external_id AS "externalId", kind, data, status, note, operation_id AS "operationId", applied,
+  (SELECT product_id FROM listings l WHERE l.marketplace = s.marketplace AND l.sku = s.data->>'sku') AS "productId"
+  FROM source_operations s`
 // Продажи раньше возвратов, старые раньше новых.
 const ordered = " ORDER BY data->>'date', kind DESC, external_id"
 const settled: readonly string[] = ['applied', 'kept']
 
-function payout({ kind, quantity, price, items }: Incoming) {
-  const costs = Object.values(items).reduce((sum, amount) => sum + amount, 0)
-  return (kind === 'sale' ? 1 : -1) * quantity * price - costs
-}
-function describe({ marketplace, externalId, kind, data, status, note }: Stored): SourceLine {
+function describe({ marketplace, externalId, kind, data, status, note, productId }: Stored): SourceLine {
   const { sku, title, date, quantity } = data
-  return { marketplace, externalId, kind, sku, title, date, quantity, payout: payout(data), status: status as SourceStatus, note }
+  return { marketplace, externalId, kind, sku, title, date, quantity, payout: payout(kind, data), status: status as SourceStatus, note, productId }
 }
 function find(all: Journal, { kind, operationId }: Pick<Stored, 'kind' | 'operationId'>) {
   return (kind === 'sale' ? all.sales : all.returns).find(line => line.id === operationId)
@@ -36,16 +34,14 @@ class Waiting extends Error {
   constructor(readonly status: SourceStatus, message: string) { super(message) }
 }
 
-async function toInput(client: Client, { marketplace, data }: Stored): Promise<Input> {
+async function toInput(client: Client, { marketplace, data, productId }: Stored): Promise<Input> {
   const { date, quantity } = data
   const types = (await client.query<{ id: number; key: string }>(
     'SELECT id, legacy_key AS key FROM expense_types WHERE legacy_key = ANY($1)', [Object.keys(data.items)])).rows
   const items = types.map(({ id, key }) => ({ typeId: id, amount: data.items[key as keyof typeof data.items]! }))
-  const listing = (await client.query<{ product_id: number | null }>(
-    'SELECT product_id FROM listings WHERE marketplace = $1 AND sku = $2', [marketplace, data.sku])).rows[0]
-  if (!listing?.product_id) throw new Waiting('sku', 'Свяжите артикул ' + data.sku + ' с товаром.')
+  if (!productId) throw new Waiting('sku', 'Свяжите артикул ' + data.sku + ' с товаром.')
   if (data.kind === 'sale') {
-    return { kind: 'sale', productId: listing.product_id, date, quantity, price: data.price, marketplace, items }
+    return { kind: 'sale', productId, date, quantity, price: data.price, marketplace, items }
   }
   const [parent] = (await client.query<Stored>(select + ' WHERE marketplace = $1 AND external_id = $2', [marketplace, data.saleId])).rows
   if (!parent?.operationId) throw new Waiting('sale', 'Сначала нужно учесть продажу ' + data.saleId + '.')
@@ -142,6 +138,21 @@ async function load(client: pg.PoolClient, userId: number): Promise<ImportReport
   return { id, at, user: '', ...report }
 }
 
+// Сверяем с тем, что на самом деле лежит в учёте, поэтому ручные правки тоже видны.
+function reconcile(all: Journal, stored: Stored[]): (Reconciled & { lines: Compared[] })[] {
+  return adapters.map(({ marketplace }) => {
+    const lines = stored.filter(row => row.marketplace === marketplace).map(row => {
+      const { date, quantity, price, good, items } = row.data
+      return compare({ ...describe(row), operationId: row.operationId }, { productId: row.productId, date, quantity, price, good, items }, all)
+    })
+    const total = (side: 'theirs' | 'ours') => lines.reduce((sum, line) => {
+      const version = line[side]
+      return version ? { count: sum.count + 1, payout: sum.payout + version.payout } : sum
+    }, { count: 0, payout: 0 })
+    return { marketplace, theirs: total('theirs'), ours: total('ours'), differences: lines.filter(l => !matches(l)).length, lines }
+  })
+}
+
 async function state(db: pg.Pool): Promise<Imports> {
   const [all, stored, log] = await Promise.all([
     journal(db),
@@ -154,26 +165,30 @@ async function state(db: pg.Pool): Promise<Imports> {
   return {
     next: days[total] ?? idle,
     waiting: stored.rows.filter(row => !settled.includes(row.status)).map(describe),
-    // Сверяем с тем, что на самом деле лежит в учёте, поэтому ручные правки тоже видны.
-    sources: adapters.map(({ marketplace }) => {
-      const theirs = { count: 0, payout: 0 }, ours = { count: 0, payout: 0 }
-      for (const row of stored.rows.filter(r => r.marketplace === marketplace)) {
-        theirs.count++
-        theirs.payout += payout(row.data)
-        const line = row.operationId && find(all, row)
-        if (!line) continue
-        ours.count++
-        ours.payout += line.revenue - line.expenses
-      }
-      return { marketplace, theirs, ours }
-    }),
+    sources: reconcile(all, stored.rows).map(({ lines, ...totals }) => totals),
     log: log.rows,
+  }
+}
+
+// После правки в учёте ждущей операции может хватить товара. Правка уже сохранена, поэтому сбой здесь её не отменяет.
+export async function retry(app: FastifyInstance, db: pg.Pool, userId: number) {
+  try {
+    const { rowCount } = await db.query("SELECT 1 FROM source_operations WHERE status IN ('stock', 'sale', 'error') LIMIT 1")
+    if (rowCount) await exclusive(db, client => settle(client, userId))
+  } catch (err) {
+    app.log.error(err, 'Не удалось повторно учесть ждущие операции')
   }
 }
 
 export function imports(app: FastifyInstance, db: pg.Pool) {
   const config = { permission: 'imports.run' as const }
   app.get('/api/operations/imports', () => state(db))
+  app.get<{ Querystring: { marketplace?: string } }>('/api/operations/imports/lines', async ({ query }) => {
+    const [all, stored] = await Promise.all([journal(db), db.query<Stored>(select + ordered)])
+    const source = reconcile(all, stored.rows).find(s => s.marketplace === query.marketplace)
+    if (!source) throw new Refusal(404, 'Эта площадка не загружается.')
+    return source.lines
+  })
   app.post('/api/operations/imports', { config }, ({ user }) =>
     exclusive(db, async client => ({ ...await load(client, user.id), user: user.name })))
 
@@ -191,14 +206,15 @@ export function imports(app: FastifyInstance, db: pg.Pool) {
     })
   })
 
-  // Площадка изменила операцию, которую в учёте уже исправили или удалили вручную. Решает человек.
+  // Данные площадки и учёта разошлись из-за ручной правки. Что оставить, решает человек.
   type Choice = { marketplace?: unknown; externalId?: unknown; accept?: unknown }
   app.post<{ Body: Choice }>('/api/operations/imports/resolve', { config: { permission: 'operations.edit' } }, async ({ body, user }) =>
     exclusive(db, async client => {
       const { rows: [stored] } = await client.query<Stored>(
-        select + " WHERE marketplace = $1 AND external_id = $2 AND status = 'manual' FOR UPDATE", [body?.marketplace, body?.externalId])
-      if (!stored) throw new Refusal(404, 'Операция уже разобрана.')
-      if (body.accept) return { lines: [await apply(client, stored, user.id, true)] }
+        select + " WHERE marketplace = $1 AND external_id = $2 AND status IN ('manual', 'applied', 'kept') FOR UPDATE", [body?.marketplace, body?.externalId])
+      if (!stored) throw new Refusal(404, 'Операция не найдена или ещё не учтена.')
+      // После исправленной продажи может пройти и возврат, который из-за неё ждал.
+      if (body.accept) return { lines: [await apply(client, stored, user.id, true), ...await settle(client, user.id)] }
       await client.query("UPDATE source_operations SET status = 'kept', note = '' WHERE marketplace = $1 AND external_id = $2",
         [stored.marketplace, stored.externalId])
       return { lines: [] }
