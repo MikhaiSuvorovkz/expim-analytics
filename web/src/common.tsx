@@ -1,15 +1,15 @@
 import { ChevronRight, Package } from 'lucide-react'
-import type { Catalog, Channel, ExpenseType, Market, Metrics, Overview, Product, Receipt, Sold } from '../../shared/contracts'
+import type { Catalog, Channel, ExpenseType, Market, Metrics, Operation, Overview, Permission, Product } from '../../shared/contracts'
 
-export const pages = ['Дашборд', 'Товары', 'Площадки', 'Операции'] as const
+export const pages = ['Дашборд', 'Товары', 'Склад', 'Площадки', 'Операции', 'Пользователи'] as const
 export type Page = typeof pages[number]
 export const names = {
   profit: 'Прибыль', revenue: 'Выручка', expenses: 'Расходы', value: 'Стоимость остатков',
   cost: 'Себестоимость',
 }
 export type Metric = keyof typeof names
-export type Panel = 'new' | 'help' | 'dates' | 'markets' | { expenseType: ExpenseType } | Catalog | Metric | Product | Channel | Sold | Receipt
-export type View = { data: Overview; open: (panel: Panel) => void }
+export type Panel = 'new' | 'help' | 'dates' | 'markets' | { expenseType: ExpenseType } | Catalog | Metric | Product | Channel | Operation | { edit: Operation }
+export type View = { data: Overview; open: (panel: Panel) => void; can: (permission: Permission) => boolean }
 export function Logo() {
   return <div className="logo"><img alt="EXPIM" src="/expim.png"/></div>
 }
@@ -32,12 +32,20 @@ export function range(a: string, b: string) {
   const first = a.slice(0,7) === b.slice(0,7) ? Number(a.slice(8)) : short(a)
   return first + ' – ' + short(b) + ' ' + b.slice(0,4)
 }
+export function plural(n: number, one: string, few: string, many: string) {
+  const form = new Intl.PluralRules('ru').select(n)
+  return form === 'one' ? one : form === 'few' ? few : many
+}
+export function Segments({ labels, value, change }: { labels: string[]; value: number; change: (n: number) => void }) {
+  return <div className="segments">{labels.map((label, i) =>
+    <button key={label} aria-pressed={value === i} onClick={() => change(i)}>{label}</button>)}</div>
+}
 export const productOf = (data: Overview, id: number) => data.products.find(p => p.id === id)!
 export function Brand({ market }: { market: Market }) {
   const style = market === 'Ozon' || market === 'WB' ? market : 'other-market'
   return <span className={'brand ' + style} title={market}>{market}</span>
 }
-export function ProductName({ item }: { item: Product }) {
+export function ProductName({ item }: { item: Pick<Product, 'id' | 'name'> }) {
   return <span className="product-name"><span className={'product-icon p' + item.id}><Package size={17}/></span><span title={item.name}>{item.name}</span></span>
 }
 export function Arrow() {

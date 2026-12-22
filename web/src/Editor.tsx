@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowDownLeft, ArrowUpRight, Plus, Trash2 } from 'lucide-react'
-import { validDate, type Input, type Overview } from '../../shared/contracts'
+import { validDate, type Input, type Operation, type Overview } from '../../shared/contracts'
+import { api, failure } from './api'
 import { date, money } from './common'
 import type { Props, Saving } from './Drawer'
 import { CatalogForm } from './CatalogForm'
 import { Picker } from './Picker'
 
 export type Step = { catalog: 'products' } | { catalog: 'expense-types'; row: number }
-type EditorProps = Pick<Props, 'data'|'saved'|'bounds'|'initialDate'|'productId'|'created'> & Saving & {
+type EditorProps = Pick<Props, 'data'|'can'|'saved'|'bounds'|'initialDate'|'productId'|'created'> & Saving & {
+  operation?: Operation // исправляем существующую запись
   step?: Step
   setStep: (next?: Step) => void
 }
@@ -19,6 +21,7 @@ function kopecks(text: string) {
   const n = Math.round(Number(text.replace(',', '.')) * 100)
   return n <= 2147483647 ? n : NaN
 }
+const rubles = (n: number) => String(n / 100).replace('.', ',')
 function Amount({ value, change, label, name }: {
   value: string; change: (text: string) => void; label: string; name: string
 }) {
@@ -26,43 +29,42 @@ function Amount({ value, change, label, name }: {
     value={value} onChange={e => change(e.target.value.replace(/^0+(?=\d)/, ''))}/>
 }
 
-function Stock({ day, productId, quantity }: { day: string; productId: number; quantity: number }) {
+// `returned` возвращает в остаток количество из самой исправляемой продажи.
+function Stock({ day, productId, quantity, returned }: { day: string; productId: number; quantity: number; returned: number }) {
   const [stock, setStock] = useState<number | null>()
   useEffect(() => {
     setStock(undefined)
     if (!validDate(day) || !productId) return
     const controller = new AbortController()
-    fetch('/api/analytics/overview?to=' + day, { signal: controller.signal })
-      .then(res => {
-        if (!res.ok) throw new Error()
-        return res.json() as Promise<Overview>
-      })
+    api<Overview>('/api/analytics/overview?to=' + day, { signal: controller.signal })
       .then(report => {
-        if (!controller.signal.aborted) setStock(report.products.find(p => p.id === productId)?.stock ?? null)
+        const product = report.products.find(p => p.id === productId)
+        if (!controller.signal.aborted) setStock(product ? product.stock + returned : null)
       })
       .catch(() => { if (!controller.signal.aborted) setStock(null) })
     return () => controller.abort()
-  }, [day, productId])
+  }, [day, productId, returned])
   if (!validDate(day) || !productId) return null
   return <div role="status" className={'stock-hint' + (stock != null && quantity > stock ? ' shortage' : '')}>
     {stock === null ? 'Не удалось проверить остаток' : stock === undefined ? 'Проверяем остаток…' :
-      <>Остаток на {date(day)} · <b>{stock} шт.</b>{quantity > stock && ' · Не хватает ' + (quantity - stock) + ' шт.'}</>}
+      <>Доступно на {date(day)} · <b>{stock} шт.</b>{quantity > stock && ' · Не хватает ' + (quantity - stock) + ' шт.'}</>}
   </div>
 }
 
-export function Editor({ data, saved, busy, setBusy, bounds, initialDate, productId: initial, created, step, setStep }: EditorProps) {
-  const [kind, setKind] = useState<Input['kind']>('receipt')
+export function Editor({ data, can, operation, saved, busy, setBusy, bounds, initialDate, productId: initial, created, step, setStep }: EditorProps) {
+  const [kind, setKind] = useState<Input['kind']>(operation?.kind ?? 'receipt')
   const [error, setError] = useState('')
-  const [day, setDay] = useState(initialDate ?? bounds.to)
-  const [qty, setQty] = useState('1')
-  const [price, setPrice] = useState('')
+  const [day, setDay] = useState(operation?.date ?? initialDate ?? bounds.to)
+  const [qty, setQty] = useState(String(operation?.quantity ?? 1))
+  const [price, setPrice] = useState(operation ? rubles(operation.price) : '')
   const [products, setProducts] = useState(() => data.products.map(({ id, name }) => ({ id, name })))
-  const [productId, setProduct] = useState(initial ?? 0)
-  const [marketplace, setMarket] = useState(data.channels.length < data.markets.length
-    ? data.channels[0]?.marketplace : data.markets[0])
+  const [productId, setProduct] = useState(operation?.productId ?? initial ?? 0)
+  const [marketplace, setMarket] = useState(operation?.kind === 'sale' ? operation.marketplace
+    : data.channels.length < data.markets.length ? data.channels[0]?.marketplace : data.markets[0])
   const [types, setTypes] = useState(data.expenseTypes)
-  const [rows, setRows] = useState([emptyRow(0)])
-  const nextKey = useRef(1)
+  const [rows, setRows] = useState(() => operation?.kind === 'sale' && operation.items.length
+    ? operation.items.map((i, key): CostRow => ({ key, typeId: i.typeId, amount: rubles(i.amount) })) : [emptyRow(0)])
+  const nextKey = useRef(rows.length)
   const sale = kind === 'sale'
   const total = kopecks(price) * Number(qty)
   const costs = rows.reduce((sum, r) => sum + (kopecks(r.amount) || 0), 0)
@@ -101,30 +103,29 @@ export function Editor({ data, saved, busy, setBusy, bounds, initialDate, produc
     setBusy(true)
     setError('')
     try {
-      const res = await fetch('/api/operations', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry)
-      })
-      if (res.ok) saved(entry)
-      else setError(res.status >= 500 ? 'Сервис операций недоступен' : (await res.json()).error)
-    } catch {
-      setError('Нет ответа сервера. Проверьте журнал перед повторной отправкой.')
+      await api('/api/operations' + (operation ? '/' + operation.kind + '/' + operation.id : ''),
+        { method: operation ? 'PUT' : 'POST', body: entry })
+      saved(entry, !!operation)
+    } catch (err) {
+      setError(failure(err, 'Нет ответа сервера. Проверьте журнал перед повторной отправкой.'))
     } finally { setBusy(false) }
   }
 
-  return <form className="operation-form" onSubmit={submit} onChange={() => setError('')}>
+  const newProduct = can('catalog.create') ? () => setStep({ catalog: 'products' }) : undefined
+  return <form className="operation-form" onSubmit={submit} onChange={() => setError('')} data-guard>
     <fieldset disabled={busy}>
-      <div className="segments">
+      {!operation && <div className="segments">
         <button type="button" aria-pressed={!sale} onClick={() => { setKind('receipt'); setError('') }}>
           <ArrowDownLeft size={17}/>Поступление</button>
         <button type="button" aria-pressed={sale} onClick={() => { setKind('sale'); setError('') }}>
           <ArrowUpRight size={17}/>Продажа</button>
-      </div>
+      </div>}
       <div className="fields">
         <label>Дата<input name="date" type="date" min="1000-01-01" max="9999-12-31" required value={day}
           onChange={e => setDay(e.target.value)}/></label>
         <div className="field">Товар
           <Picker label="Товар" options={products} value={productId} placeholder="Выберите товар"
-            choose={id => { setProduct(id); setError('') }} create={() => setStep({ catalog: 'products' })} action="Создать товар"/>
+            choose={id => { setProduct(id); setError('') }} create={newProduct} action="Создать товар"/>
         </div>
         <label>Количество, шт.<input name="quantity" type="number" min={1} max={2147483647} step={1} required value={qty}
           onFocus={e => e.target.select()} onChange={e => setQty(e.target.value)}/></label>
@@ -132,7 +133,8 @@ export function Editor({ data, saved, busy, setBusy, bounds, initialDate, produc
           <Amount name="price" label={sale ? 'Цена продажи' : 'Цена закупки'} value={price} change={setPrice}/></label>
       </div>
       {sale && <>
-        <Stock day={day} productId={productId} quantity={Number(qty)}/>
+        <Stock day={day} productId={productId} quantity={Number(qty)}
+          returned={operation?.kind === 'sale' && operation.productId === productId && operation.date <= day ? operation.quantity : 0}/>
         <label>Площадка<select name="marketplace" required value={marketplace} onChange={e => setMarket(e.target.value)}>
           {data.markets.map(m => <option key={m}>{m}</option>)}
         </select></label>
@@ -142,7 +144,7 @@ export function Editor({ data, saved, busy, setBusy, bounds, initialDate, produc
           {rows.map((row, index) => <div className="cost-grid cost-row" key={row.key} data-row={row.key}>
             <Picker label={'Вид расхода ' + (index + 1)} options={types} value={row.typeId} used={rows.map(r => r.typeId)}
               placeholder="Выберите вид" choose={typeId => edit(row.key, { typeId })}
-              create={() => setStep({ catalog: 'expense-types', row: row.key })} action="Новый вид расхода"/>
+              create={can('catalog.create') ? () => setStep({ catalog: 'expense-types', row: row.key }) : undefined} action="Новый вид расхода"/>
             <Amount name="expense" label={'Сумма расхода ' + (index + 1)} value={row.amount} change={amount => edit(row.key, { amount })}/>
             <button type="button" className="icon-button remove" aria-label={'Удалить расход ' + (index + 1)}
               onClick={() => { setRows(rows.filter(r => r !== row)); setError('') }}><Trash2 size={17}/></button>
@@ -155,7 +157,8 @@ export function Editor({ data, saved, busy, setBusy, bounds, initialDate, produc
         <b>{Number.isSafeInteger(total) ? money(total) : '—'}</b>
       </div>
     </fieldset>
+    {operation && <p>После сохранения себестоимость, прибыль и остатки пересчитаются. Прежние значения останутся в истории изменений.</p>}
     {error && <p role="alert">{error}</p>}
-    <button type="submit" className="primary" disabled={busy}>{busy ? 'Сохраняем…' : 'Сохранить операцию'}</button>
+    <button type="submit" className="primary" disabled={busy}>{busy ? 'Сохраняем…' : operation ? 'Сохранить исправление' : 'Сохранить операцию'}</button>
   </form>
 }

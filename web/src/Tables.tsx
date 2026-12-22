@@ -1,12 +1,7 @@
 import { useState } from 'react'
 import type { Catalog } from '../../shared/contracts'
 import { ArrowDownLeft, ArrowUpRight, Plus } from 'lucide-react'
-import { Arrow, Brand, Empty, ProductName, date, margin, money, productOf, type View } from './common'
-
-function Segments({ labels, value, change }: { labels: string[]; value: number; change: (n: number) => void }) {
-  return <div className="segments">{labels.map((label, i) =>
-    <button key={label} aria-pressed={value === i} onClick={() => change(i)}>{label}</button>)}</div>
-}
+import { Arrow, Brand, Empty, ProductName, Segments, date, margin, money, productOf, type View } from './common'
 
 function Totals({ data: { totals: t } }: Pick<View, 'data'>) {
   return <dl className="card catalog-totals">
@@ -17,7 +12,7 @@ function Totals({ data: { totals: t } }: Pick<View, 'data'>) {
   </dl>
 }
 
-export function Report({ data, open, catalog }: View & { catalog?: Catalog }) {
+export function Report({ data, open, can, catalog }: View & { catalog?: Catalog }) {
   const [group, setGroup] = useState(0)
   const stock = catalog === 'products'
   const byMarket = catalog ? catalog === 'marketplaces' : group === 1
@@ -28,9 +23,9 @@ export function Report({ data, open, catalog }: View & { catalog?: Catalog }) {
       <div className="section-top">
         {catalog ? <>
           <h2>{stock ? 'Остатки и прибыльность' : 'Показатели площадок'}</h2>
-          <button className="primary" onClick={() => open(catalog)}><Plus size={17}/>
+          {can('catalog.create') && <button className="primary" onClick={() => open(catalog)}><Plus size={17}/>
             {stock ? 'Добавить товар' : 'Добавить площадку'}
-          </button>
+          </button>}
         </> : <>
           <h2>Прибыльность</h2>
           <Segments labels={['По товарам', 'По площадкам']} value={group} change={setGroup}/>

@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react'
-import type { Catalog, ExpenseType, Lot, Metrics, Receipt, Sold } from '../../shared/contracts'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Pencil } from 'lucide-react'
+import type { Catalog, Change, ExpenseType, Input, Lot, Metrics, Operation, Receipt, Sold } from '../../shared/contracts'
+import { api } from './api'
 import { Arrow, Brand, Empty, date, margin, money, names, percent,
   productOf, type Metric, type Panel, type View } from './common'
 
@@ -40,10 +42,47 @@ function Sales({ lines, field, data, open }: View & { lines: Sold[]; field: Excl
   </>
 }
 
-function SaleDetail({ sale: s, data, open }: View & { sale: Sold }) {
+function changes({ before, after }: Change, data: View['data']) {
+  const fields = (line: Input) => new Map<string, string>([
+    ['Дата', date(line.date)], ['Товар', productOf(data, line.productId)?.name], ['Количество', line.quantity + ' шт.'],
+    [line.kind === 'sale' ? 'Цена продажи' : 'Цена закупки', money(line.price)],
+    ...(line.kind === 'sale' ? [['Площадка', line.marketplace] as const,
+      ...line.items.map(i => [data.expenseTypes.find(t => t.id === i.typeId)?.name ?? 'Расход', money(i.amount)] as const)] : []),
+  ])
+  if (!before) return []
+  const old = fields(before), next = fields(after)
+  return [...new Set([...old.keys(), ...next.keys()])].filter(key => old.get(key) !== next.get(key))
+    .map(key => [key, old.get(key) ?? 'не было', next.get(key) ?? 'удалено'])
+}
+function History({ line, data }: { line: Operation; data: View['data'] }) {
+  const [list, setList] = useState<Change[] | null>()
+  useEffect(() => {
+    const controller = new AbortController()
+    api<Change[]>('/api/operations/' + line.kind + '/' + line.id + '/history', { signal: controller.signal })
+      .then(setList, () => { if (!controller.signal.aborted) setList(null) })
+    return () => controller.abort()
+  }, [line.kind, line.id])
+  if (list?.length === 0) return null
+  return <>
+    <h3>История изменений</h3>
+    {list === null && <p>Не удалось загрузить историю</p>}
+    {list?.map(change => <div className="change" key={change.id}>
+      <b>{change.before ? 'Исправлено' : 'Добавлено'} · {change.user}</b>
+      <time>{new Date(change.at).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</time>
+      {changes(change, data).map(([label, from, to]) => <span key={label}>{label} <s>{from}</s> → {to}</span>)}
+    </div>)}
+  </>
+}
+function Heading({ line, children, can, open }: Pick<View, 'can'|'open'> & { line: Operation; children: ReactNode }) {
+  return <div className="operation-heading"><h3>{children}</h3>
+    {can('operations.edit') && <button className="control" onClick={() => open({ edit: line })}><Pencil size={15}/>Исправить</button>}
+  </div>
+}
+
+function SaleDetail({ sale: s, data, open, can }: View & { sale: Sold }) {
   const item = productOf(data,s.productId)
   return <>
-    <h3>{item.name} · {date(s.date)} <Brand market={s.marketplace}/></h3>
+    <Heading line={s} can={can} open={open}>{item.name} · {date(s.date)} <Brand market={s.marketplace}/></Heading>
     <Row label={s.quantity + ' шт. × ' + money(s.price)} total>{money(s.revenue)}</Row>
     <h3>Списание по FIFO</h3>
     {s.allocations.map(a => <button className="entry" key={a.receiptId}
@@ -58,14 +97,15 @@ function SaleDetail({ sale: s, data, open }: View & { sale: Sold }) {
     <h3>Прибыль</h3>
     <Row label={money(s.revenue) + ' − ' + money(s.cost) + ' − ' + money(s.expenses)} total>{money(s.profit)}</Row>
     <Row label="Маржинальность">{percent(s.profit,s.revenue)}</Row>
+    <History line={s} data={data}/>
   </>
 }
 
-function ReceiptDetail({ line, data }: { line: Receipt; data: View['data'] }) {
+function ReceiptDetail({ line, data, open, can }: View & { line: Receipt }) {
   const item = productOf(data,line.productId)
   const lot = item.lots.find(l => l.id === line.id)!
   return <>
-    <h3>{item.name} · {date(line.date)}</h3>
+    <Heading line={line} can={can} open={open}>{item.name} · {date(line.date)}</Heading>
     <Row label="Поступило">{line.quantity} шт.</Row>
     <Row label="Закупочная цена">{money(line.price)}</Row>
     <Row total label="Сумма поступления">{money(line.quantity * line.price)}</Row>
@@ -73,10 +113,11 @@ function ReceiptDetail({ line, data }: { line: Receipt; data: View['data'] }) {
     <Row label="Списано">{lot.quantity - lot.left} шт.</Row>
     <Row label="Осталось">{lot.left} шт.</Row>
     <Row total label="Стоимость остатка">{money(lot.left * lot.price)}</Row>
+    <History line={line} data={data}/>
   </>
 }
 
-export function Details({ panel, ...view }: View & { panel: Exclude<Panel,Catalog|'help'|'dates'|'markets'|'new'> }) {
+export function Details({ panel, ...view }: View & { panel: Exclude<Panel,Catalog|'help'|'dates'|'markets'|'new'|{ edit: Operation }> }) {
   const { data, open } = view
   if (typeof panel === 'string') {
     if (panel === 'value') return <>
@@ -103,7 +144,7 @@ export function Details({ panel, ...view }: View & { panel: Exclude<Panel,Catalo
     </>
   }
   if ('kind' in panel) return panel.kind === 'sale' ? <SaleDetail {...view} sale={panel}/> :
-    <ReceiptDetail line={panel} data={data}/>
+    <ReceiptDetail {...view} line={panel}/>
   const lines = data.sales.filter(s => 'id' in panel ? s.productId === panel.id : s.marketplace === panel.marketplace)
   return <>
     <Row label="Продано">{panel.units} шт.</Row>

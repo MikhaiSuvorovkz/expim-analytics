@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { nameLimits, type Catalog } from '../../shared/contracts'
+import { api, failure } from './api'
 import type { Saving } from './Drawer'
 
 type Props = Saving & { catalog: Catalog; onCreated: (record: { id?: number; name: string }) => void }
@@ -15,13 +16,9 @@ export function CatalogForm({ catalog, onCreated, busy, setBusy }: Props) {
     setBusy(true)
     setError('')
     try {
-      const res = await fetch('/api/operations/' + catalog, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name })
-      })
-      if (res.ok) onCreated(await res.json())
-      else setError(res.status >= 500 ? 'Сервис операций недоступен' : (await res.json()).error)
-    } catch {
-      setError('Нет ответа сервера. Проверьте список перед повторной отправкой.')
+      onCreated(await api('/api/operations/' + catalog, { method: 'POST', body: { name } }))
+    } catch (err) {
+      setError(failure(err, 'Нет ответа сервера. Проверьте список перед повторной отправкой.'))
     } finally { setBusy(false) }
   }
   return <form onSubmit={submit}>

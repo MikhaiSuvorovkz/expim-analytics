@@ -46,7 +46,13 @@ aside button { width:100%; gap:13px; border-radius:10px; padding:13px 16px }
 aside button:hover { background:#ffffff0d; color:white }
 nav button[aria-current] { color:#ff8047; background:#ff611e20; font-weight:600 }
 .support { margin-top:auto }
-.support button:last-child { color:#afafab; font-size:12px; gap:10px; border-top:1px solid #ffffff18; margin-top:8px; padding-top:20px; border-radius:0 }
+.support button:last-child { color:#afafab; font-size:12px; gap:10px }
+.account { display:flex; align-items:center; gap:8px; margin-top:12px; padding:14px 4px 0 16px; border-top:1px solid #ffffff18 }
+.account span { min-width:0; flex:1 }
+.account b, .account small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px }
+.account b { color:white; font-weight:600 }
+.account small { color:#afafab; font-size:12px }
+aside .account button { width:36px; height:36px; padding:0; justify-content:center; flex:none }
 main { min-width:0; width:100%; max-width:1540px; margin:0 auto; padding:32px clamp(23px,2.65vw,50px) 38px }
 header { margin-bottom:26px; gap:12px }
 .filters { gap:12px }
@@ -73,7 +79,7 @@ header { margin-bottom:26px; gap:12px }
 .loading { pointer-events:none; opacity:.7 }
 .card { background:#fff; border-radius:17px; border:1px solid var(--border); box-shadow:0 2px 4px #19191905; min-width:0 }
 .metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--gap) }
-.metric { position:relative; padding:18px 20px; flex-direction:column; align-items:flex-start; gap:0; text-align:left; overflow:hidden; font-variant-numeric:tabular-nums }
+.metric { position:relative; display:flex; padding:18px 20px; flex-direction:column; align-items:flex-start; gap:0; text-align:left; overflow:hidden; font-variant-numeric:tabular-nums }
 .metric:hover { border-color:#ff9b6b; box-shadow:0 5px 20px #3120110c }
 .metric-label { width:100%; display:flex; align-items:center; gap:10px; color:#52524e; font-size:14px }
 .metric-label > svg { color:#a6a6a1; margin-left:auto }
@@ -112,6 +118,39 @@ i { display:inline-block; width:9px; height:9px; border-radius:50%; flex:none }
 .insight { padding:14px 19px; gap:12px; color:#653019; background:#fff0e6; border:1px solid #ffdcc6; border-radius:13px; font-size:13px; text-align:left; font-weight:400 }
 .insight svg { color:var(--accent) }
 .insight:hover { background:#ffe8d7 }
+.attention { display:grid; flex:1; align-content:space-evenly }
+.attention button { width:100%; gap:12px; padding:11px 0; text-align:left }
+.attention button + button { border-top:1px solid #ededeb }
+.attention button > span:nth-child(2) { flex:1; min-width:0 }
+.attention b { display:block; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.attention small { display:block; color:var(--muted); font-size:12px; font-weight:400 }
+.attention strong { font-size:17px; letter-spacing:-.4px; white-space:nowrap }
+.attention button:hover b { color:var(--accent) }
+.tip { display:grid; gap:3px; padding:10px 13px; background:white; border:1px solid #ecebe8; border-radius:12px; box-shadow:0 6px 22px #261e1712; font-size:13px }
+.tip span { display:flex; justify-content:space-between; gap:18px; color:var(--muted) }
+.tip span b { color:#202020; font-variant-numeric:tabular-nums }
+.day-picker { display:flex; align-items:center; gap:4px; margin-right:auto }
+.day-picker input { height:38px; padding:0 10px; border:1px solid #dfdfdc; border-radius:10px; background:white; font-size:13px; font-weight:500 }
+.day-picker .link { min-height:36px; padding:0 10px }
+.day-picker .link:disabled { cursor:default; opacity:.4; background:none }
+.limit { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px }
+:is(.warehouse,.moves) td small { display:block; font-size:12px; color:var(--muted) }
+.moves .type small { display:none }
+.pill.amber { background:#fff1da; color:#8f5600 }
+.people td:nth-child(n+2):nth-child(-n+4), .people th:nth-child(n+2):nth-child(-n+4) { text-align:left }
+.rights tbody tr { cursor:default }
+.rights td:first-child { white-space:normal; min-width:150px }
+.rights :is(th,td):not(:first-child) { text-align:center; width:auto }
+.rights input { width:18px; height:18px; accent-color:var(--accent); cursor:pointer; vertical-align:middle }
+.rights input:disabled { cursor:default }
+.inset { margin:0 var(--pad) 14px }
+form .check { display:flex; align-items:center; gap:10px; cursor:pointer }
+form .check input { width:18px; height:18px; margin:0; accent-color:var(--accent) }
+form input:disabled { background:#f5f5f3; color:var(--muted) }
+.login { min-height:100dvh; display:grid; place-content:center; justify-items:center; gap:26px; padding:24px 16px; background:#151515 }
+.login .logo { width:170px; height:40px; margin:0 }
+.login form { width:min(380px, calc(100vw - 32px)); padding:28px 30px 20px }
+.login form > p:last-child { font-size:12px; text-align:center; margin-bottom:0 }
 .arrow { color:#a6a6a1; margin-left:auto }
 .catalog-totals { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding-block:var(--pad); row-gap:16px }
 .catalog-totals div { padding-inline:var(--pad) }
@@ -123,6 +162,7 @@ i { display:inline-block; width:9px; height:9px; border-radius:50%; flex:none }
 .inventory td small:not(.mobile-stock) { display:block; font-size:12px; color:var(--muted) }
 .product-name span:last-child, .journal-name, .brand { display:block; max-width:clamp(135px,14vw,230px); overflow:hidden; text-overflow:ellipsis; text-align:left }
 .journal-name { display:table-cell }
+:is(.journal,.moves) th:nth-child(3) { text-align:left }
 .brand { display:inline-block; vertical-align:middle; white-space:nowrap }
 .mobile-stock { display:none }
 .brand.other-market { background:#def7f3; color:#087f68 }
@@ -191,6 +231,7 @@ form > .primary { width:100%; margin-top:16px; min-height:45px; font-size:14px }
   :root { --gap:16px; --pad:18px }
   .shell { grid-template-columns:190px minmax(0,1fr) }
   aside { padding-inline:12px }
+  .account { gap:2px; padding-left:10px }
   .metric { padding:16px }
   .metric-label { font-size:13px; gap:7px }
   .caption { font-size:12px }
@@ -208,8 +249,19 @@ form > .primary { width:100%; margin-top:16px; min-height:45px; font-size:14px }
   .support { display:flex; margin:0 0 0 auto }
   .support button { font-size:0; padding:9px; gap:0 }
   .support button:last-child { display:none }
+  .account { margin:0; padding:0 0 0 14px; border-top:none; border-left:1px solid #ffffff18 }
+  .account span { max-width:130px }
+  aside nav button { padding-inline:9px; font-size:13px }
   main { padding:22px }
   header { margin-bottom:19px }
+}
+@media(max-width:1100px) {
+  nav button svg, .account span { display:none }
+}
+@media(min-width:731px) and (max-width:860px) {
+  aside { gap:10px; padding-inline:16px }
+  aside nav button { padding-inline:7px }
+  .account { padding-left:6px }
 }
 @media(max-width:890px) {
   .metrics { grid-template-columns:repeat(2,minmax(0,1fr)) }
@@ -231,7 +283,7 @@ form > .primary { width:100%; margin-top:16px; min-height:45px; font-size:14px }
   aside { flex-wrap:wrap; gap:10px; padding:10px 16px 12px }
   nav { order:3; width:100%; justify-content:space-between; gap:2px }
   nav button { padding:8px 4px; font-size:13px; gap:6px; justify-content:center }
-  nav button svg { width:16px }
+  nav button svg { display:block; width:16px }
   .support button { font-size:12px; gap:6px; padding:5px 0 5px 12px }
   .support button:last-child { display:flex; font-size:0; gap:0; padding:5px 6px 5px 16px; border:none; margin:0 }
   main { padding:18px 14px 26px }
@@ -268,7 +320,8 @@ form > .primary { width:100%; margin-top:16px; min-height:45px; font-size:14px }
   form input, form select { font-size:16px; padding-inline:7px }
 }
 @media(max-width:510px) {
-  nav button { flex-direction:column; font-size:12px; gap:4px }
+  nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) }
+  aside nav button { font-size:12px; gap:5px; padding:7px 2px }
   .section-top:has(> .primary) { flex-direction:column; align-items:stretch }
   .section-top:has(> .primary) .primary { width:100% }
 }
@@ -300,9 +353,18 @@ form > .primary { width:100%; margin-top:16px; min-height:45px; font-size:14px }
 @media(max-width:730px) {
   .type small { display:block; color:var(--muted); font-size:11px; font-weight:400; text-align:left }
   .type span { text-align:left }
+  .moves .type small { display:block }
+  .moves th { white-space:normal; vertical-align:bottom }
+  .moves .type svg, .people .muted { display:none }
+  .report .moves :is(th,td):not(:first-child) { padding-left:3px }
+  .day-picker, .limit { width:100% }
+  .limit .segments { flex:1 }
   .mobile-stock { display:block; color:var(--muted); margin-top:3px; font-size:11px }
   .ranking :is(th,td):nth-child(n+2):nth-child(-n+5),
   .inventory :is(th,td):nth-child(n+2):nth-child(-n+6),
+  .warehouse :is(th,td):nth-last-child(n+3):not(:first-child, :nth-last-child(6)),
+  .moves :is(th,td):is(:nth-child(2),:nth-child(4),:nth-child(6)),
+  .people :is(th,td):nth-child(2),
   .journal :is(th,td):is(:nth-child(2),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(8),:nth-child(9)) { display:none }
   .report :is(th,td) { padding-inline:6px }
   .report :is(th,td):first-child { padding-left:var(--pad); box-shadow:none }

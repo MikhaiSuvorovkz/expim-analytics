@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, X } from 'lucide-react'
 import type { Catalog, Filters, Input, Market } from '../../shared/contracts'
 import { MarketFilter } from './MarketFilter'
 import { Editor, type Step } from './Editor'
 import { CatalogForm } from './CatalogForm'
-import { Logo, date, names, range, type Panel, type View } from './common'
+import { Modal } from './Modal'
+import { date, names, range, type Panel, type View } from './common'
 import { Details } from './Details'
 
 export type Props = View & {
@@ -15,7 +15,7 @@ export type Props = View & {
   selected?: Market[]
   applyMarkets: (markets?: Market[]) => void
   created: (catalog: Catalog, record: { id?: number; name: string }, nested?: boolean) => void
-  saved: (line: Input) => void
+  saved: (line: Input, corrected: boolean) => void
   panel: Panel
   close: () => void
   back?: () => void
@@ -32,6 +32,7 @@ function title(panel: Panel) {
     return names[panel]
   }
   if ('expenseType' in panel) return panel.expenseType.name
+  if ('edit' in panel) return 'Исправление · ' + (panel.edit.kind === 'sale' ? 'продажа' : 'поступление') + ' №' + panel.edit.id
   if ('kind' in panel) return (panel.kind === 'sale' ? 'Продажа' : 'Поступление') + ' №' + panel.id
   return 'name' in panel ? panel.name : panel.marketplace
 }
@@ -61,11 +62,6 @@ export function Drawer(props: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const previous = useRef<Step>(undefined)
   useEffect(() => {
-    const dialog = ref.current!
-    dialog.showModal()
-    return () => dialog.close()
-  }, [])
-  useEffect(() => {
     const returning = previous.current
     previous.current = step
     if (returning && !step) {
@@ -77,18 +73,9 @@ export function Drawer(props: Props) {
       ref.current?.querySelector<HTMLElement>(step ? '[name=name]' : '#drawer-title')?.focus()
     }
   }, [panel, step])
-  return <dialog ref={ref} aria-labelledby="drawer-title"
-    onCancel={e => { e.preventDefault(); if (!busy) (back ?? close)() }}>
-    <div className="dialog-bar">
-      <Logo/>
-      <button className="icon-button" aria-label="Закрыть" disabled={busy} onClick={close}><X size={20}/></button>
-    </div>
-    <div className="drawer-body">
-      <div className="drawer-header">
-        {back && <button className="icon-button" aria-label="Назад" disabled={busy} onClick={back}><ArrowLeft size={20}/></button>}
-        <h2 id="drawer-title" tabIndex={-1}>{title(step?.catalog ?? panel)}</h2>
-      </div>
-      {panel === 'new' ? <Editor {...props} step={step} setStep={setStep} busy={busy} setBusy={setBusy}/> :
+  const operation = typeof panel === 'object' && 'edit' in panel ? panel.edit : undefined
+  return <Modal ref={ref} title={title(step?.catalog ?? panel)} busy={busy} close={close} back={back} nested={!!step}>
+      {panel === 'new' || operation ? <Editor {...props} operation={operation} step={step} setStep={setStep} busy={busy} setBusy={setBusy}/> :
         panel === 'products' || panel === 'marketplaces' || panel === 'expense-types' ?
           <CatalogForm catalog={panel} onCreated={record => props.created(panel, record)} busy={busy} setBusy={setBusy}/> :
         panel === 'markets' ? <MarketFilter markets={props.data.markets} selected={props.selected} apply={props.applyMarkets}/> :
@@ -100,8 +87,7 @@ export function Drawer(props: Props) {
           <h3>Остатки на {date(bounds.to)}</h3><p>Склад общий для всех площадок. Фильтры ограничивают продажи в отчёте. Остатки учитывают всю историю до конца выбранного дня.</p>
         </> : <>
           <span className="muted">{range(bounds.from, bounds.to)}</span>
-          <Details {...props} panel={panel}/>
+          <Details {...props} panel={panel as Exclude<typeof panel, { edit: unknown }>}/>
         </>}
-    </div>
-  </dialog>
+  </Modal>
 }
