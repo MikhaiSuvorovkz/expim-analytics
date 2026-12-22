@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Типы и тесты
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: expim
+          POSTGRES_DB: expim
+          POSTGRES_PASSWORD: ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U expim"
+          --health-interval 2s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-fund --no-audit
+      - run: npm run check
+      - run: npm test
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: expim
+          PGDATABASE: expim
+          PGPASSWORD: ci
+
+  production:
+    name: Сборка для сервера
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      EXPIM_DB_PASSWORD: ci-database
+      EXPIM_ADMIN_PASSWORD: ci-administrator
+      EXPIM_MANAGER_PASSWORD: ci-manager
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Собрать и запустить на чистой базе
+        run: docker compose -f compose.prod.yaml up -d --build --wait --wait-timeout 120
+      - name: Проверить вход и контрольные суммы
+        run: scripts/smoke.sh http://127.0.0.1:8186
+      - name: Повторный запуск на заполненной базе
+        run: |
+          docker compose -f compose.prod.yaml restart operations analytics
+          docker compose -f compose.prod.yaml up -d --wait --wait-timeout 60
+          scripts/smoke.sh http://127.0.0.1:8186
+      - name: Журналы при ошибке
+        if: failure()
+        run: docker compose -f compose.prod.yaml logs --tail 80
