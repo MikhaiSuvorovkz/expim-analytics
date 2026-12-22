@@ -63,7 +63,7 @@ export function Linked({ before, change, affected, data, can, busy, setBusy, can
   }
   return <div className="linked">
     <p>{change.after ? 'После этой правки' : 'Без этой операции'} товара не хватит на {list.length} {plural(list.length, 'продажу', 'продажи', 'продаж')}.
-      Выберите, что с ними сделать. Всё сохранится вместе.</p>
+      Выберите, что с {list.length === 1 ? 'ней' : 'ними'} сделать. Всё сохранится вместе.</p>
     {rows.map(({ item: { id, sale }, options, option }) => <div className="linked-row" key={id}>
       <span><b>Продажа №{id}</b> <Brand market={sale.marketplace}/>
         <small>{date(sale.date)} · {productOf(data, sale.productId).name} · {sale.quantity} шт. × {money(sale.price)}</small></span>
