@@ -3,6 +3,8 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+const operations = process.env.OPERATIONS_URL ?? 'http://operations:3000'
+
 export default defineConfig({
   root: 'web',
   plugins: [react(), tailwindcss()],
@@ -17,8 +19,9 @@ export default defineConfig({
     // Colima does not always relay host file events into bind mounts.
     watch: { usePolling: true, interval: 700 },
     proxy: {
-      '/api/operations': 'http://operations:3000',
-      '/api/analytics': 'http://analytics:3000',
+      '/api/operations': operations,
+      '/api/access': operations,
+      '/api/analytics': process.env.ANALYTICS_URL ?? 'http://analytics:3000',
     },
   },
 })

@@ -6,11 +6,16 @@ export function exact(n: number) {
   return n
 }
 
-// One queue per product. A receipt is available before any sale on the same day.
+// A receipt is available before any sale on the same day.
+export function order(a: Move, b: Move) {
+  return a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind) || a.id - b.id
+}
+type Move = { date: string; kind: string; id: number }
+
+// One queue per product.
 export function fifo(journal: Journal, until?: string) {
   const queues = new Map(journal.products.map(p => [p.id, { lots: [] as Lot[], head: 0 }]))
-  const moves = [...journal.receipts, ...journal.sales].sort((a, b) =>
-    a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind) || a.id - b.id)
+  const moves = [...journal.receipts, ...journal.sales].sort(order)
   const sales: Sold[] = []
   // Bound both sides separately so any subset of the journal fits in integer kopecks.
   let totalIn = 0, totalOut = 0

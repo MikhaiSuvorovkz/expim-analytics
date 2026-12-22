@@ -17,6 +17,7 @@ export type Sale = Line & {
   items: Expense[]
 }
 export type Input = Omit<Receipt, 'id'> | Omit<Sale, 'id'>
+export type Operation = Receipt | Sold
 export type Journal = {
   expenseTypes: ExpenseType[]
   markets: Market[]
@@ -46,6 +47,45 @@ export type Overview = {
   first: string
   last: string
 }
+
+// Склад общий, поэтому этот отчёт не зависит от выбранных площадок.
+export type Movement = Operation & { balance: number; balanceValue: number }
+export type StockDay = { date: string; received: number; shipped: number; stock: number; value: number }
+export type StockItem = {
+  id: number; name: string; stock: number; value: number
+  opening: number; received: number; shipped: number
+  lastSale: string | null
+  oldest: string | null // дата самой старой партии, которая ещё не распродана
+  age: number | null // сколько дней она лежит
+  idle: number | null // сколько дней товар в наличии, но не продаётся
+  sold: number | null // доля проданного от всего поступившего
+  perDay: number // средние продажи в день за последние 30 дней
+  cover: number | null // на сколько дней хватит остатка
+}
+export type Warehouse = {
+  on: string
+  items: StockItem[]
+  days: StockDay[]
+  moves: Movement[]
+  totals: {
+    stock: number; value: number; opening: number
+    received: number; receivedValue: number; receipts: number
+    shipped: number; shippedCost: number; sales: number
+  }
+}
+
+export const permissions = {
+  'operations.create': 'Добавлять операции',
+  'operations.edit': 'Исправлять операции',
+  'catalog.create': 'Добавлять товары, площадки и виды расходов',
+  'users.manage': 'Управлять пользователями и ролями',
+} as const
+export type Permission = keyof typeof permissions
+export type Role = { id: number; name: string; permissions: Permission[] }
+export type Account = { id: number; name: string; login: string; roleId: number; active: boolean }
+export type User = { id: number; name: string; login: string; role: string; permissions: Permission[] }
+export type Change = { id: number; at: string; user: string; before: Input | null; after: Input }
+export const minPassword = 8
 
 export function validDate(value: unknown): value is string {
   if (typeof value !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false

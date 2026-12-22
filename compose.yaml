@@ -8,6 +8,7 @@ x-dev: &dev
     - ./services:/app/services:ro
     - ./web:/app/web:ro
     - ./shared:/app/shared:ro
+    - ./db:/app/db:ro
     - ./vite.config.ts:/app/vite.config.ts:ro
     - ./tsconfig.json:/app/tsconfig.json:ro
 
@@ -44,6 +45,9 @@ services:
       PGUSER: expim
       PGDATABASE: expim
       PGPASSWORD: ${EXPIM_DB_PASSWORD:-expim_local_only}
+      # Действуют только при первом запуске, когда в базе ещё нет пользователей.
+      EXPIM_ADMIN_PASSWORD: ${EXPIM_ADMIN_PASSWORD:-admin_local_only}
+      EXPIM_MANAGER_PASSWORD: ${EXPIM_MANAGER_PASSWORD:-manager_local_only}
     depends_on:
       db:
         condition: service_healthy

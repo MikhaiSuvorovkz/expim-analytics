@@ -1,0 +1,50 @@
+import { expect, it } from 'vitest'
+import { warehouse } from './warehouse'
+import { overview } from './overview'
+import type { Journal } from '../../shared/contracts'
+
+const receipt = (id: number, productId: number, date: string, quantity: number, price: number) =>
+  ({ id, kind: 'receipt' as const, productId, date, quantity, price })
+const sale = (id: number, productId: number, date: string, quantity: number, marketplace = 'Ozon') =>
+  ({ id, kind: 'sale' as const, productId, date, quantity, price: 150000, marketplace,
+    revenue: quantity * 150000, expenses: 0, items: [] })
+const journal: Journal = {
+  expenseTypes: [], markets: ['Ozon', 'WB'],
+  products: [{ id: 1, name: 'Товар А' }, { id: 2, name: 'Товар Б' }, { id: 3, name: 'Товар В' }],
+  receipts: [receipt(1, 1, '2026-12-01', 1, 80000), receipt(2, 1, '2026-12-03', 3, 100000), receipt(3, 2, '2026-12-04', 5, 60000)],
+  sales: [sale(1, 1, '2026-12-05', 2), sale(2, 1, '2026-12-06', 1, 'WB'), sale(3, 2, '2026-12-07', 2)],
+}
+
+it('shows the stock on a past date and the balance after every movement', () => {
+  const day = warehouse(journal, '2026-12-05')
+  expect(day.totals).toMatchObject({ stock: 7, value: 500000, received: 9, receipts: 3, shipped: 2, sales: 1, shippedCost: 180000 })
+  expect(day.moves.filter(m => m.productId === 1).map(m => [m.balance, m.balanceValue]))
+    .toEqual([[1, 80000], [4, 380000], [2, 200000]])
+  // График хранит всю историю, чтобы с него можно было перейти на любую дату.
+  expect(day.days.map(d => d.stock)).toEqual([1, 4, 9, 7, 6, 4])
+})
+
+it('balances opening stock, receipts and shipments with the financial report', () => {
+  const report = warehouse(journal, '2026-12-07', '2026-12-05')
+  const { opening, received, shipped, stock, value } = report.totals
+  expect([opening, received, shipped, stock]).toEqual([9, 0, 5, 4])
+  expect(opening + received - shipped).toBe(stock)
+  expect({ stock, value }).toEqual({ stock: overview(journal).totals.stock, value: overview(journal).totals.value })
+  expect(report.moves).toHaveLength(3)
+})
+
+it('measures idle time, sell-through and days of cover', () => {
+  const [a, b, c] = warehouse(journal, '2026-12-22').items
+  expect(a).toMatchObject({ stock: 1, lastSale: '2026-12-06', idle: 16, oldest: '2026-12-03', age: 19, sold: 0.75 })
+  expect(b).toMatchObject({ stock: 3, idle: 15, age: 18, sold: 0.4 })
+  expect(b.perDay).toBeCloseTo(2 / 19)
+  expect(b.cover).toBeCloseTo(28.5)
+  expect(c).toMatchObject({ stock: 0, idle: null, age: null, sold: null, cover: null, lastSale: null })
+})
+
+it('counts idle days from the restock when the product was sold out before it', () => {
+  const restocked = { ...journal, products: [journal.products[0]],
+    receipts: [receipt(1, 1, '2026-10-01', 1, 80000), receipt(2, 1, '2026-12-20', 5, 90000)],
+    sales: [sale(1, 1, '2026-10-02', 1)] }
+  expect(warehouse(restocked, '2026-12-22').items[0]).toMatchObject({ idle: 2, age: 2, perDay: 0, cover: null })
+})
