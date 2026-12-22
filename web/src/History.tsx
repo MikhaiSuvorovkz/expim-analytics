@@ -1,29 +1,38 @@
 import { useEffect, useState } from 'react'
 import type { Change, Input } from '../../shared/contracts'
 import { api } from './api'
-import { Empty, date, money, productOf, type View } from './common'
+import { Empty, date, kinds, money, productOf, type View } from './common'
 
 type Data = View['data']
+function costs(line: Exclude<Input, { kind: 'receipt' }>, data: Data) {
+  return line.items.map(i => [data.expenseTypes.find(t => t.id === i.typeId)?.name ?? 'Расход', money(i.amount)] as const)
+}
 function fields(line: Input, data: Data) {
+  if (line.kind === 'return') return new Map<string, string>([
+    ['Дата', date(line.date)], ['Продажа', '№' + line.saleId], ['Количество', line.quantity + ' шт.'],
+    ['Состояние', line.good ? 'годен' : 'брак'], ...costs(line, data),
+  ])
   return new Map<string, string>([
     ['Дата', date(line.date)], ['Товар', productOf(data, line.productId)?.name], ['Количество', line.quantity + ' шт.'],
     [line.kind === 'sale' ? 'Цена продажи' : 'Цена закупки', money(line.price)],
-    ...(line.kind === 'sale' ? [['Площадка', line.marketplace] as const,
-      ...line.items.map(i => [data.expenseTypes.find(t => t.id === i.typeId)?.name ?? 'Расход', money(i.amount)] as const)] : []),
+    ...(line.kind === 'sale' ? [['Площадка', line.marketplace] as const, ...costs(line, data)] : []),
   ])
+}
+// Только отличия двух версий операции.
+export function Diff({ before, after, data }: { before: Input; after: Input; data: Data }) {
+  const old = fields(before, data), next = fields(after, data)
+  return <>{[...new Set([...old.keys(), ...next.keys()])].filter(key => old.get(key) !== next.get(key))
+    .map(key => <span key={key}>{key} <s>{old.get(key) ?? 'не было'}</s> → {next.get(key) ?? 'удалено'}</span>)}</>
 }
 function Entry({ change: { before, after, user, at, kind, operationId }, data, named }: {
   change: Change; data: Data; named?: boolean
 }) {
-  const old = before && fields(before, data), next = after && fields(after, data)
   // У новой и удалённой операции показываем все значения, у исправленной — только отличия.
-  const rows = old && next
-    ? [...new Set([...old.keys(), ...next.keys()])].filter(key => old.get(key) !== next.get(key))
-      .map(key => <span key={key}>{key} <s>{old.get(key) ?? 'не было'}</s> → {next.get(key) ?? 'удалено'}</span>)
-    : named || !after ? <span>{[...(old ?? next)!].map(([key, value]) => ['Дата', 'Товар', 'Площадка'].includes(key) ? value : key + ' ' + value).join(' · ')}</span> : null
+  const rows = before && after ? <Diff before={before} after={after} data={data}/>
+    : named || !after ? <span>{[...fields((before ?? after)!, data)].map(([key, value]) => ['Дата', 'Товар', 'Площадка'].includes(key) ? value : key + ' ' + value).join(' · ')}</span> : null
   return <div className="change">
     <b>{!before ? 'Добавлено' : after ? 'Исправлено' : 'Удалено'}
-      {named && ' · ' + (kind === 'sale' ? 'продажа' : 'поступление') + ' №' + operationId}</b>
+      {named && ' · ' + kinds[kind].toLowerCase() + ' №' + operationId}</b>
     <time>{new Date(at).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</time>
     <span className="muted">{user}</span>
     {rows}

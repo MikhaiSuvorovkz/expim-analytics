@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowDownLeft, ArrowUpRight, Plus, Trash2 } from 'lucide-react'
-import { validDate, type Affected, type Correction, type Input, type Operation, type Overview } from '../../shared/contracts'
+import { validDate, type Affected, type Correction, type Input, type Overview, type Receipt, type Sold } from '../../shared/contracts'
 import { api, failure } from './api'
 import { date, money } from './common'
 import type { Props, Saving } from './Drawer'
@@ -10,20 +10,20 @@ import { Picker } from './Picker'
 
 export type Step = { catalog: 'products' } | { catalog: 'expense-types'; row: number }
 type EditorProps = Pick<Props, 'data'|'can'|'saved'|'bounds'|'initialDate'|'productId'|'created'> & Saving & {
-  operation?: Operation // исправляем существующую запись
+  operation?: Receipt | Sold // исправляем существующую запись
   step?: Step
   setStep: (next?: Step) => void
 }
 type CostRow = { key: number; typeId: number; amount: string }
 const emptyRow = (key: number): CostRow => ({ key, typeId: 0, amount: '' })
 
-function kopecks(text: string) {
+export function kopecks(text: string) {
   if (!/^\d+([.,]\d{0,2})?$/.test(text)) return NaN
   const n = Math.round(Number(text.replace(',', '.')) * 100)
   return n <= 2147483647 ? n : NaN
 }
-const rubles = (n: number) => String(n / 100).replace('.', ',')
-function Amount({ value, change, label, name }: {
+export const rubles = (n: number) => String(n / 100).replace('.', ',')
+export function Amount({ value, change, label, name }: {
   value: string; change: (text: string) => void; label: string; name: string
 }) {
   return <input name={name} aria-label={label} inputMode="decimal" placeholder="0,00" autoComplete="off"
@@ -53,7 +53,7 @@ function Stock({ day, productId, quantity, returned }: { day: string; productId:
 }
 
 export function Editor({ data, can, operation, saved, busy, setBusy, bounds, initialDate, productId: initial, created, step, setStep }: EditorProps) {
-  const [kind, setKind] = useState<Input['kind']>(operation?.kind ?? 'receipt')
+  const [kind, setKind] = useState<'receipt' | 'sale'>(operation?.kind ?? 'receipt')
   const [error, setError] = useState('')
   const [linked, setLinked] = useState<{ change: Correction; affected: Affected[] }>()
   const [day, setDay] = useState(operation?.date ?? initialDate ?? bounds.to)

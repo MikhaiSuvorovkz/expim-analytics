@@ -1,48 +1,16 @@
 import { readFileSync } from 'node:fs'
-import pg from 'pg'
-import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { Account, Affected, Change, Correction, Journal, Role } from '../../shared/contracts'
-import { build } from './app'
+import type { Account, Affected, Change, ReturnInput, Role } from '../../shared/contracts'
+import { start, type TestApp } from './testing'
 
-// Нужен PostgreSQL. Тесты создают отдельную базу и удаляют её, рабочие данные не затрагиваются.
 describe.skipIf(!process.env.PGHOST)('operations API', () => {
-  const database = 'expim_test_' + process.pid + '_' + Date.now()
-  let db: pg.Pool, app: FastifyInstance
-  const cookies = { admin: '', manager: '' }
-  type Who = keyof typeof cookies
-
-  async function maintenance(sql: string) {
-    const client = new pg.Client()
-    await client.connect()
-    try { await client.query(sql) } finally { await client.end() }
-  }
-  async function call(who: Who | undefined, method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) {
-    const response = await app.inject({ method, url, payload, headers: who ? { cookie: cookies[who] } : {} })
-    return { status: response.statusCode, body: response.json() }
-  }
-  async function login(name: string, password: string) {
-    const response = await app.inject({ method: 'POST', url: '/api/access/login', payload: { login: name, password } })
-    return { status: response.statusCode, cookie: String(response.headers['set-cookie']).split(';')[0] }
-  }
-  const correct = (who: Who | undefined, ...changes: Correction[]) => call(who, 'POST', '/api/operations/corrections', { changes })
-  const journal = async () => (await call('admin', 'GET', '/api/operations/journal')).body as Journal
-
-  beforeAll(async () => {
-    process.env.EXPIM_ADMIN_PASSWORD = 'admin-for-tests'
-    process.env.EXPIM_MANAGER_PASSWORD = 'manager-for-tests'
-    await maintenance('CREATE DATABASE ' + database)
-    db = new pg.Pool({ database, max: 5 })
-    await db.query(readFileSync(new URL('../../db/init/001-demo.sql', import.meta.url), 'utf8'))
-    app = await build(db, false)
-    cookies.admin = (await login('admin', 'admin-for-tests')).cookie
-    cookies.manager = (await login('Manager', 'manager-for-tests')).cookie
-  }, 20000)
-  afterAll(async () => {
-    await app?.close()
-    await db?.end()
-    await maintenance('DROP DATABASE IF EXISTS ' + database)
-  })
+  let test: TestApp
+  beforeAll(async () => { test = await start() }, 20000)
+  afterAll(() => test?.stop())
+  const call: TestApp['call'] = (...args) => test.call(...args)
+  const login: TestApp['login'] = (...args) => test.login(...args)
+  const correct: TestApp['correct'] = (...args) => test.correct(...args)
+  const journal = () => test.journal()
 
   const sale = { kind: 'sale' as const, date: '2026-12-05', productId: 1, quantity: 1, price: 150000, marketplace: 'Ozon',
     items: [{ typeId: 2, amount: 7000 }, { typeId: 1, amount: 30000 }] }
@@ -55,7 +23,7 @@ describe.skipIf(!process.env.PGHOST)('operations API', () => {
   })
 
   it('pauses login after ten failures from one address and marks the cookie secure over HTTPS', async () => {
-    const attempt = (password: string, ip: string) => app.inject({
+    const attempt = (password: string, ip: string) => test.app.inject({
       method: 'POST', url: '/api/access/login', payload: { login: 'admin', password },
       headers: { 'x-forwarded-for': ip, 'x-forwarded-proto': 'https' },
     })
@@ -117,23 +85,47 @@ describe.skipIf(!process.env.PGHOST)('operations API', () => {
   it('deletes a sale with its expenses and keeps the snapshot in the log', async () => {
     expect((await correct('admin', { kind: 'sale', id: 2, after: null })).status).toBe(200)
     expect((await journal()).sales.some(s => s.id === 2)).toBe(false)
-    expect((await db.query('SELECT 1 FROM sale_expenses WHERE sale_id = 2')).rowCount).toBe(0)
+    expect((await test.db.query('SELECT 1 FROM sale_expenses WHERE sale_id = 2')).rowCount).toBe(0)
     const [last] = (await call('admin', 'GET', '/api/operations/changes')).body as Change[]
     expect(last).toMatchObject({ kind: 'sale', operationId: 2, after: null, before: { quantity: 1, marketplace: 'WB' } })
     expect((await correct('admin', { kind: 'sale', id: 2, after: null })).status).toBe(404)
   })
 
+  it('accepts returns within the sold quantity and keeps the sale while a return exists', async () => {
+    const back: ReturnInput = { kind: 'return', saleId: 3, date: '2026-12-09', quantity: 1, good: true,
+      items: [{ typeId: 1, amount: -12000 }, { typeId: 2, amount: 8000 }] }
+    const add = (fields: Partial<ReturnInput> = {}) => call('manager', 'POST', '/api/operations', { ...back, ...fields })
+    for (const [fields, status] of [[{ date: '2026-12-06' }, 409], [{ quantity: 3 }, 409], [{ saleId: 99 }, 404], [{ good: 1 }, 400],
+      [{ items: [{ typeId: 1, amount: -24001 }] }, 400], [{ items: [{ typeId: 1, amount: 0 }] }, 400]] as const) {
+      expect((await add(fields as Partial<ReturnInput>)).status, JSON.stringify(fields)).toBe(status)
+    }
+    const { status, body } = await add()
+    expect(status).toBe(201)
+    // Вторая компенсация вместе с первой превысила бы удержанную комиссию.
+    expect((await add({ items: [{ typeId: 1, amount: -12001 }] })).status).toBe(400)
+    expect((await journal()).returns).toMatchObject([{ productId: 2, marketplace: 'Ozon', price: 120000, revenue: -120000, expenses: -4000 }])
+
+    expect((await correct('manager', { kind: 'return', id: body.id, after: { ...back, good: false } })).status).toBe(403)
+    expect((await correct('admin', { kind: 'return', id: body.id, after: { ...back, good: false } })).status).toBe(200)
+    expect((await correct('admin', { kind: 'sale', id: 3, after: null })).body.error).toContain('есть возврат')
+    const history = (await call('admin', 'GET', '/api/operations/return/' + body.id + '/history')).body as Change[]
+    expect(history.map(h => (h.after as ReturnInput).good)).toEqual([false, true])
+    // Продажу и её возврат можно удалить одним пакетом в любом порядке.
+    expect((await correct('admin', { kind: 'sale', id: 3, after: null }, { kind: 'return', id: body.id, after: null })).status).toBe(200)
+    expect((await journal()).returns).toEqual([])
+  })
+
   it('grants deletion to managers of access once when an older database is upgraded', async () => {
-    await db.query("UPDATE roles SET permissions = array_remove(permissions, 'operations.delete')")
-    await db.query('DELETE FROM operation_changes WHERE after IS NULL')
-    await db.query('ALTER TABLE operation_changes ALTER COLUMN after SET NOT NULL')
+    await test.db.query("UPDATE roles SET permissions = array_remove(permissions, 'operations.delete')")
+    await test.db.query('DELETE FROM operation_changes WHERE after IS NULL')
+    await test.db.query('ALTER TABLE operation_changes ALTER COLUMN after SET NOT NULL')
     const upgrade = readFileSync(new URL('./access.sql', import.meta.url), 'utf8')
-    const allowed = async () => (await db.query("SELECT name FROM roles WHERE 'operations.delete' = ANY(permissions)")).rows
-    await db.query(upgrade)
+    const allowed = async () => (await test.db.query("SELECT name FROM roles WHERE 'operations.delete' = ANY(permissions)")).rows
+    await test.db.query(upgrade)
     expect(await allowed()).toEqual([{ name: 'Администратор' }])
     // Снятая вручную галочка не возвращается при следующем запуске.
-    await db.query("UPDATE roles SET permissions = array_remove(permissions, 'operations.delete')")
-    await db.query(upgrade)
+    await test.db.query("UPDATE roles SET permissions = array_remove(permissions, 'operations.delete')")
+    await test.db.query(upgrade)
     expect(await allowed()).toEqual([])
   })
 

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowUpRight, Boxes, ChartNoAxesCombined, ReceiptText, Sparkles, Wallet } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import type { Metrics, Sold } from '../../shared/contracts'
+import type { Metrics, Returned, Sold } from '../../shared/contracts'
 import { Arrow, Empty, date, margin, money, names, percent, short, type View } from './common'
 import { Report } from './Tables'
 
@@ -13,7 +13,7 @@ const colors = { revenue: '#f45b19', profit: '#008973' }
 function Summary({ data: { totals: t }, open }: View) {
   const sub = {
     profit: <>Маржинальность <strong>{margin(t)}</strong></>,
-    revenue: <>Продано <b>{t.units} шт.</b></>,
+    revenue: <>Продано <b>{t.units} шт.</b>{t.returned > 0 && ', вернули ' + t.returned}</>,
     expenses: <><b>{percent(t.expenses, t.revenue)}</b> от выручки</>,
     value: <><b>{t.stock} шт.</b> на складе</>,
   }
@@ -25,20 +25,20 @@ function Summary({ data: { totals: t }, open }: View) {
     </button>)}</div>
 }
 
-function byDay(sales: Sold[]) {
+function byDay(lines: (Sold | Returned)[]) {
   const days = new Map<string, { day: string; revenue: number; profit: number }>()
-  for (const sale of sales) {
-    const point = days.get(sale.date) ?? { day: sale.date, revenue: 0, profit: 0 }
-    point.revenue += sale.revenue
-    point.profit += sale.profit
+  for (const line of lines) {
+    const point = days.get(line.date) ?? { day: line.date, revenue: 0, profit: 0 }
+    point.revenue += line.revenue
+    point.profit += line.profit
     days.set(point.day, point)
   }
-  return [...days.values()]
+  return [...days.values()].sort((a, b) => a.day.localeCompare(b.day))
 }
 
 function Trend({ data }: View) {
   const [hidden, hide] = useState<keyof typeof colors>()
-  const points = byDay(data.sales)
+  const points = byDay([...data.sales, ...data.returns])
   const series = (Object.keys(colors) as (keyof typeof colors)[])
   return <section className="card graph">
     <div className="section-top"><h2>Динамика продаж</h2>
@@ -70,7 +70,7 @@ function Trend({ data }: View) {
         </AreaChart>
       </ResponsiveContainer>
     </div>}
-    <div className="footnote">Только дни с продажами</div>
+    <div className="footnote">Только дни с продажами{data.returns.length > 0 && ' и возвратами'}</div>
   </section>
 }
 
@@ -78,9 +78,12 @@ function Expenses({ data: { totals, expenseTypes }, open }: View) {
   const palette = ['#ff601e', '#353536', '#ffb443', '#159983', '#5189c7']
   const types = expenseTypes.filter(t => totals.byType[t.id])
   const color = (id: number) => palette[id - 1] ?? 'hsl(' + (id * 137.5 % 360) + ' 57% 49%)'
+  // Если площадка вернула комиссии больше, чем удержала за период, на диаграмме этого вида нет, он есть в списке.
+  const drawn = types.filter(t => totals.byType[t.id] > 0)
+  const sum = drawn.reduce((n, t) => n + totals.byType[t.id], 0)
   let offset = 0
-  const slices = types.flatMap(({ id }) => {
-    const size = 360 * totals.byType[id] / totals.expenses
+  const slices = drawn.flatMap(({ id }) => {
+    const size = 360 * totals.byType[id] / sum
     const start = offset
     offset += size
     const gap = size === 360 ? 0 : Math.min(size / 4, 2.5)
@@ -106,7 +109,7 @@ function Expenses({ data: { totals, expenseTypes }, open }: View) {
 
 function Insight({ data, open }: View) {
   const rate = (m: Metrics) => m.profit / m.revenue
-  const ranked = data.products.filter(p => p.revenue).sort((a,b) => rate(b) - rate(a))
+  const ranked = data.products.filter(p => p.revenue > 0).sort((a,b) => rate(b) - rate(a))
   const best = ranked[0], worst = ranked.at(-1)
   if (!best || !worst) return null
   const lead = best !== worst && rate(best) > rate(worst)

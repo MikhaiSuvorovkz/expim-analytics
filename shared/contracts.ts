@@ -1,7 +1,9 @@
 export type Market = string
 export type Filters = { from?: string; to?: string; markets?: Market[] }
 export type Catalog = 'products' | 'marketplaces' | 'expense-types'
-export type ExpenseType = { id: number; name: string }
+// key есть у видов расходов, с которыми работают возвраты и загрузка с площадок.
+export type ExpenseKey = 'commission' | 'logistics' | 'advertising' | 'return_logistics'
+export type ExpenseType = { id: number; name: string; key?: ExpenseKey | null }
 export type Expense = { typeId: number; amount: number }
 export const nameLimits = { products: 80, marketplaces: 40, 'expense-types': 60 }
 export function validName(name: unknown, catalog: Catalog): name is string {
@@ -16,20 +18,33 @@ export type Sale = Line & {
   marketplace: Market
   items: Expense[]
 }
-export type Input = Omit<Receipt, 'id'> | Omit<Sale, 'id'>
-export type Operation = Receipt | Sold
+// Товар, цена и площадка возврата берутся из продажи. Отрицательная сумма в items — площадка вернула удержанное.
+export type Return = Line & {
+  kind: 'return'
+  saleId: number
+  marketplace: Market
+  good: boolean // годный товар возвращается на склад, брак списывается
+  items: Expense[]
+}
+export type ReturnInput = Pick<Return, 'kind' | 'saleId' | 'date' | 'quantity' | 'good' | 'items'>
+export type Input = Omit<Receipt, 'id'> | Omit<Sale, 'id'> | ReturnInput
+export type Operation = Receipt | Sold | Returned
 export type Journal = {
   expenseTypes: ExpenseType[]
   markets: Market[]
   products: { id: number; name: string }[]
   receipts: Receipt[]
   sales: (Sale & { revenue: number; expenses: number })[]
+  returns: (Return & { revenue: number; expenses: number })[]
 }
 export type Lot = Receipt & { left: number }
 export type Allocation = { receiptId: number; date: string; quantity: number; price: number }
-export type Sold = Journal['sales'][number] & { cost: number; profit: number; allocations: Allocation[] }
+type Result = { cost: number; profit: number; allocations: Allocation[] }
+export type Sold = Journal['sales'][number] & Result & { returned: number } // returned — сколько штук уже вернули
+// Выручка и себестоимость возврата отрицательные, поэтому продажи и возвраты просто складываются.
+export type Returned = Journal['returns'][number] & Result
 export type Metrics = {
-  units: number; revenue: number; expenses: number; cost: number; profit: number
+  units: number; returned: number; revenue: number; expenses: number; cost: number; profit: number
   byType: Record<number, number>
 }
 export type Product = Metrics & {
@@ -43,6 +58,7 @@ export type Overview = {
   products: Product[]
   totals: Metrics & { value: number; stock: number }
   sales: Sold[]
+  returns: Returned[]
   receipts: Receipt[]
   first: string
   last: string
@@ -50,10 +66,10 @@ export type Overview = {
 
 // Склад общий, поэтому этот отчёт не зависит от выбранных площадок.
 export type Movement = Operation & { balance: number; balanceValue: number }
-export type StockDay = { date: string; received: number; shipped: number; stock: number; value: number }
+export type StockDay = { date: string; received: number; shipped: number; returned: number; stock: number; value: number }
 export type StockItem = {
   id: number; name: string; stock: number; value: number
-  opening: number; received: number; shipped: number
+  opening: number; received: number; shipped: number; returned: number
   lastSale: string | null
   oldest: string | null // дата самой старой партии, которая ещё не распродана
   age: number | null // сколько дней она лежит
@@ -71,6 +87,7 @@ export type Warehouse = {
     stock: number; value: number; opening: number
     received: number; receivedValue: number; receipts: number
     shipped: number; shippedCost: number; sales: number
+    returned: number; returnedCost: number; returns: number
   }
 }
 
@@ -94,6 +111,8 @@ export type Change = {
 export type Correction = { kind: Input['kind']; id: number; after: Input | null }
 // Продажа, которой после правки не хватает товара. available — сколько штук ей доступно.
 export type Affected = { id: number; sale: Omit<Sale, 'id'>; available: number }
+
+// Состояние операции площадки. Всё, кроме applied и kept, ещё не учтено и ждёт решения.
 export const minPassword = 8
 
 export function validDate(value: unknown): value is string {

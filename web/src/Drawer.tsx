@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import type { Catalog, Filters, Input, Market, Operation } from '../../shared/contracts'
 import { MarketFilter } from './MarketFilter'
 import { Editor, type Step } from './Editor'
+import { ReturnForm } from './ReturnForm'
 import { ChangeLog } from './History'
 import { Remove } from './Linked'
 import { CatalogForm } from './CatalogForm'
 import { Modal } from './Modal'
-import { date, names, range, type Panel, type View } from './common'
+import { date, kinds, names, range, type Panel, type View } from './common'
 import { Details } from './Details'
 
 export type Props = View & {
@@ -23,7 +24,7 @@ export type Props = View & {
   close: () => void
   back?: () => void
 }
-const label = ({ kind, id }: Operation) => (kind === 'sale' ? 'продажа' : 'поступление') + ' №' + id
+const label = ({ kind, id }: Operation) => kinds[kind].toLowerCase() + ' №' + id
 function title(panel: Panel) {
   if (typeof panel === 'string') {
     if (panel === 'new') return 'Новая операция'
@@ -39,7 +40,8 @@ function title(panel: Panel) {
   if ('expenseType' in panel) return panel.expenseType.name
   if ('edit' in panel) return 'Исправление · ' + label(panel.edit)
   if ('remove' in panel) return 'Удаление · ' + label(panel.remove)
-  if ('kind' in panel) return (panel.kind === 'sale' ? 'Продажа' : 'Поступление') + ' №' + panel.id
+  if ('returnFor' in panel) return 'Новый возврат'
+  if ('kind' in panel) return kinds[panel.kind] + ' №' + panel.id
   return 'name' in panel ? panel.name : panel.marketplace
 }
 
@@ -81,7 +83,10 @@ export function Drawer(props: Props) {
   }, [panel, step])
   const operation = typeof panel === 'object' && 'edit' in panel ? panel.edit : undefined
   return <Modal ref={ref} title={title(step?.catalog ?? panel)} busy={busy} close={close} back={back} nested={!!step}>
-      {panel === 'new' || operation ? <Editor {...props} operation={operation} step={step} setStep={setStep} busy={busy} setBusy={setBusy}/> :
+      {typeof panel === 'object' && 'returnFor' in panel ? <ReturnForm {...props} sale={panel.returnFor} busy={busy} setBusy={setBusy}/> :
+        operation?.kind === 'return' ? <ReturnForm {...props} operation={operation} sale={props.data.sales.find(s => s.id === operation.saleId)}
+          busy={busy} setBusy={setBusy}/> :
+        panel === 'new' || operation ? <Editor {...props} operation={operation} step={step} setStep={setStep} busy={busy} setBusy={setBusy}/> :
         panel === 'products' || panel === 'marketplaces' || panel === 'expense-types' ?
           <CatalogForm catalog={panel} onCreated={record => props.created(panel, record)} busy={busy} setBusy={setBusy}/> :
         panel === 'markets' ? <MarketFilter markets={props.data.markets} selected={props.selected} apply={props.applyMarkets}/> :
@@ -91,11 +96,12 @@ export function Drawer(props: Props) {
         panel === 'help' ? <>
           <h3>Прибыль</h3><p>Из выручки вычитаем себестоимость по FIFO и все указанные расходы. Каждый расход учитываем один раз за всю продажу.</p>
           <h3>Маржинальность</h3><p>Делим прибыль на выручку и умножаем на 100%. При нулевой выручке показываем прочерк.</p>
-          <h3>Себестоимость FIFO</h3><p>Сначала списываем самые ранние закупки. В пределах дня сначала учитываем поступления, затем продажи в порядке регистрации. При вводе задним числом пересчитываем следующие списания.</p>
+          <h3>Себестоимость FIFO</h3><p>Сначала списываем самые ранние закупки. В пределах дня сначала учитываем поступления, затем продажи в порядке регистрации, в конце — возвраты. При вводе задним числом пересчитываем следующие списания.</p>
+          <h3>Возвраты</h3><p>Выручку и прибыль уменьшаем в день возврата, прошлые дни не меняем. Годный товар возвращается в свою партию по закупочной цене и продаётся первым. Себестоимость брака остаётся в убытке.</p>
           <h3>Остатки на {date(bounds.to)}</h3><p>Склад общий для всех площадок. Фильтры ограничивают продажи в отчёте. Остатки учитывают всю историю до конца выбранного дня.</p>
         </> : <>
           <span className="muted">{range(bounds.from, bounds.to)}</span>
-          <Details {...props} panel={panel as Exclude<typeof panel, { edit: unknown }>}/>
+          <Details {...props} panel={panel as Exclude<typeof panel, { edit: unknown } | { returnFor: unknown }>}/>
         </>}
   </Modal>
 }

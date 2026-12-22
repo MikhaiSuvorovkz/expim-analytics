@@ -13,7 +13,10 @@ const journal: Journal = {
   products: [{ id: 1, name: 'Товар А' }, { id: 2, name: 'Товар Б' }, { id: 3, name: 'Товар В' }],
   receipts: [receipt(1, 1, '2026-12-01', 1, 80000), receipt(2, 1, '2026-12-03', 3, 100000), receipt(3, 2, '2026-12-04', 5, 60000)],
   sales: [sale(1, 1, '2026-12-05', 2), sale(2, 1, '2026-12-06', 1, 'WB'), sale(3, 2, '2026-12-07', 2)],
+  returns: [],
 }
+const back = (id: number, date: string, good: boolean) => ({ id, kind: 'return' as const, saleId: 3, productId: 2, date, good,
+  quantity: 1, price: 150000, marketplace: 'Ozon', revenue: -150000, expenses: 0, items: [] })
 
 it('shows the stock on a past date and the balance after every movement', () => {
   const day = warehouse(journal, '2026-12-05')
@@ -47,4 +50,12 @@ it('counts idle days from the restock when the product was sold out before it', 
     receipts: [receipt(1, 1, '2026-10-01', 1, 80000), receipt(2, 1, '2026-12-20', 5, 90000)],
     sales: [sale(1, 1, '2026-10-02', 1)] }
   expect(warehouse(restocked, '2026-12-22').items[0]).toMatchObject({ idle: 2, age: 2, perDay: 0, cover: null })
+})
+
+it('restocks a good return and leaves a defective one out of the movements', () => {
+  const report = warehouse({ ...journal, returns: [back(1, '2026-12-08', true), back(2, '2026-12-09', false)] }, '2026-12-22', '2026-12-08')
+  expect(report.totals).toMatchObject({ opening: 4, received: 0, shipped: 0, returned: 1, returnedCost: 60000, returns: 1, stock: 5, value: 340000 })
+  expect(report.moves.map(m => [m.kind, m.balance, m.balanceValue])).toEqual([['return', 4, 240000]])
+  expect(report.items[1]).toMatchObject({ sold: 0.2, lastSale: '2026-12-07' })
+  expect(report.items[1].perDay).toBeCloseTo(1 / 19)
 })

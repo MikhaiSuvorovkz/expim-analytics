@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownLeft, ArrowUpRight, Boxes, ChevronLeft, ChevronRight, Hourglass, PackageCheck, TrendingDown } from 'lucide-react'
+import { ArrowUpRight, ArrowDownLeft, Boxes, ChevronLeft, ChevronRight, Hourglass, PackageCheck, TrendingDown } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { validDate, type StockDay, type StockItem, type Warehouse as Stock } from '../../shared/contracts'
 import { api, failure } from './api'
-import { Arrow, Brand, Empty, ProductName, Segments, date, money, percent, plural, productOf, short, type View } from './common'
+import { Arrow, Brand, Empty, ProductName, Segments, date, kinds, money, percent, plural, productOf, short, type View } from './common'
+import { icons } from './Tables'
 
 type Props = View & {
   on: string
@@ -17,22 +18,19 @@ const soon = 7
 const color = '#008973'
 const days = (n: number) => n + ' ' + plural(n, 'день', 'дня', 'дней')
 
-function shift(day: string, by: number) {
-  return new Date(Date.parse(day) + by * 86400000).toISOString().slice(0, 10)
-}
 // Между операциями остаток не меняется. Заполняем пропуски, чтобы навести курсор можно было на любой день.
 function calendar(events: StockDay[], until: string) {
   const result: StockDay[] = []
   for (const event of events) {
     while (result.length && shift(result.at(-1)!.date, 1) < event.date) {
       const last = result.at(-1)!
-      result.push({ ...last, date: shift(last.date, 1), received: 0, shipped: 0 })
+      result.push({ ...last, date: shift(last.date, 1), received: 0, shipped: 0, returned: 0 })
     }
     result.push(event)
   }
   while (result.length && result.at(-1)!.date < until) {
     const last = result.at(-1)!
-    result.push({ ...last, date: shift(last.date, 1), received: 0, shipped: 0 })
+    result.push({ ...last, date: shift(last.date, 1), received: 0, shipped: 0, returned: 0 })
   }
   return result
 }
@@ -43,6 +41,7 @@ function DayTip({ active, payload }: { active?: boolean; payload?: readonly { pa
   return <div className="tip"><b>{date(day.date)}</b>
     <span>Остаток <b>{day.stock} шт. · {money(day.value)}</b></span>
     {day.received > 0 && <span>Поступило <b>+{day.received} шт.</b></span>}
+    {day.returned > 0 && <span>Вернули <b>+{day.returned} шт.</b></span>}
     {day.shipped > 0 && <span>Отгружено <b>−{day.shipped} шт.</b></span>}
   </div>
 }
@@ -121,6 +120,9 @@ function DayPicker({ on, current, setDay }: Pick<Props, 'on' | 'current' | 'setD
   </div>
 }
 
+function shift(day: string, by: number) {
+  return new Date(Date.parse(day) + by * 86400000).toISOString().slice(0, 10)
+}
 export function Warehouse(props: Props) {
   const { data, open, on, from, current, revision, setDay } = props
   const [stock, setStock] = useState<Stock>()
@@ -145,7 +147,7 @@ export function Warehouse(props: Props) {
   const stale = items.filter(i => i.stock > 0 && i.idle! >= thresholds[limit])
   const pick = (id: number) => open(productOf(data, id))
   const show = (next: number) => { setType(next); setProduct(0); log.current?.scrollIntoView({ behavior: 'smooth' }) }
-  const moves = stock.moves.filter(m => (!type || m.kind === (type === 1 ? 'receipt' : 'sale')) && (!productId || m.productId === productId)).reverse()
+  const moves = stock.moves.filter(m => (!type || m.kind === (['receipt', 'sale', 'return'] as const)[type - 1]) && (!productId || m.productId === productId)).reverse()
   const operations = (n: number) => n + ' ' + plural(n, 'операция', 'операции', 'операций')
   return <>
     <div className="metrics">
@@ -155,7 +157,7 @@ export function Warehouse(props: Props) {
       </button>
       <button className="card metric profit" onClick={() => show(1)}>
         <span className="metric-label"><span className="badge-icon"><ArrowDownLeft size={17}/></span>Поступило</span>
-        <strong className="amount">{t.received} шт.</strong><span className="caption"><b>{operations(t.receipts)}</b> на {money(t.receivedValue)}</span>
+        <strong className="amount">{t.received} шт.</strong><span className="caption"><b>{operations(t.receipts)}</b> на {money(t.receivedValue)}{t.returned > 0 && ', вернули ' + t.returned}</span>
       </button>
       <button className="card metric" onClick={() => show(2)}>
         <span className="metric-label"><span className="badge-icon"><ArrowUpRight size={17}/></span>Отгружено</span>
@@ -180,7 +182,7 @@ export function Warehouse(props: Props) {
           return <tr key={item.id} onClick={() => pick(item.id)}>
             <td><button><ProductName item={item}/></button></td>
             {from && <td>{item.opening} шт.</td>}
-            <td>{item.received ? '+' + item.received : '0'} шт.</td><td>{item.shipped ? '−' + item.shipped : '0'} шт.</td>
+            <td>{item.received ? '+' + item.received : '0'} шт.{item.returned > 0 && <small>вернули +{item.returned}</small>}</td><td>{item.shipped ? '−' + item.shipped : '0'} шт.</td>
             <td><b>{item.stock} шт.</b><small>{money(item.value)}</small></td>
             <td>{item.sold === null ? '—' : percent(item.sold, 1)}</td>
             <td>{item.idle === null ? '—' : days(item.idle)}{item.stock > 0 && <small>{item.lastSale ? 'продажа ' + short(item.lastSale) : 'продаж не было'}</small>}</td>
@@ -193,7 +195,7 @@ export function Warehouse(props: Props) {
     </section>
     <section className="card report" ref={log}>
       <div className="section-top"><h2>Движения товара</h2>
-        <div className="limit"><Segments labels={['Все', 'Поступления', 'Отгрузки']} value={type} change={setType}/>
+        <div className="limit"><Segments labels={['Все', 'Поступления', 'Отгрузки', 'Возвраты']} value={type} change={setType}/>
           <select className="control" value={productId} aria-label="Товар" onChange={e => setProduct(Number(e.target.value))}>
             <option value={0}>Все товары</option>{items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
           </select></div></div>
@@ -201,19 +203,21 @@ export function Warehouse(props: Props) {
         <thead><tr><th>Движение</th><th>Дата</th><th>Товар</th><th>Площадка</th><th>Количество</th><th>Себестоимость</th><th>Остаток после</th><th/></tr></thead>
         <tbody>{moves.map(move => {
           const sale = move.kind === 'sale'
+          const market = move.kind === 'receipt' ? undefined : move.marketplace
+          const Icon = icons[move.kind]
           return <tr key={move.kind + move.id} onClick={() => open(move)}>
-            <td><button className={'type ' + move.kind}>{sale ? <ArrowUpRight size={17}/> : <ArrowDownLeft size={17}/>}
-              <span>{sale ? 'Отгрузка' : 'Поступление'}<small>{date(move.date)}{sale && ' · ' + move.marketplace}</small></span></button></td>
+            <td><button className={'type ' + move.kind}><Icon size={17}/>
+              <span>{sale ? 'Отгрузка' : kinds[move.kind]}<small>{date(move.date)}{market && ' · ' + market}</small></span></button></td>
             <td>{date(move.date)}</td><td className="journal-name">{productOf(data, move.productId).name}</td>
-            <td>{sale ? <Brand market={move.marketplace}/> : '—'}</td>
+            <td>{market ? <Brand market={market}/> : '—'}</td>
             <td className={sale ? '' : 'gain'}>{sale ? '−' : '+'}{move.quantity} шт.</td>
-            <td>{money(sale ? move.cost : move.quantity * move.price)}</td>
+            <td>{money(move.kind === 'receipt' ? move.quantity * move.price : Math.abs(move.cost))}</td>
             <td><b>{move.balance} шт.</b><small>{money(move.balanceValue)}</small></td><td><Arrow/></td>
           </tr>
         })}</tbody>
       </table></div>
       {!moves.length && <Empty text="За этот период движений нет"/>}
-      <div className="table-note">Остаток и его стоимость указаны по товару сразу после операции.</div>
+      <div className="table-note">Остаток и его стоимость указаны по товару сразу после операции. Возвращённого брака здесь нет: на склад он не попадает.</div>
     </section>
   </>
 }

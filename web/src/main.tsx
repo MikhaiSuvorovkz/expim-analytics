@@ -71,6 +71,7 @@ function App({ user, reload, leave }: { user: User; reload: () => void; leave: (
   }
   const bounds = { from: filters.from || data?.first || '', to: filters.to || (warehouse ? current : data?.last) || '' }
   const view = data && { data, open, can }
+  const go = (next: Page) => { setPage(next); window.scrollTo(0,0) }
   return <div className="shell">
     <aside>
       <Logo/>
@@ -79,7 +80,7 @@ function App({ user, reload, leave }: { user: User; reload: () => void; leave: (
           const Icon = icons[i]
           if (name === 'Пользователи' && !can('users.manage')) return null
           return <button key={name} aria-current={section === name ? 'page' : undefined}
-            onClick={() => { setPage(name); window.scrollTo(0,0) }}><Icon size={19}/>{name}</button>
+            onClick={() => go(name)}><Icon size={19}/>{name}</button>
         })}
       </nav>
       <div className="support">
@@ -135,7 +136,7 @@ function App({ user, reload, leave }: { user: User; reload: () => void; leave: (
         }}
         removed={() => { setNotice('Операция удалена'); update({ ...filters }); refresh(n => n + 1) }}
         saved={(entry, corrected) => {
-          setProductId(entry.productId)
+          if (entry.kind !== 'return') setProductId(entry.productId)
           setLastDate(entry.date)
           const next = { ...filters }
           if ((next.from && entry.date < next.from) || (next.to && entry.date > next.to)) {

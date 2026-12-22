@@ -13,7 +13,7 @@ const noAnswer = 'Нет ответа сервера. Проверьте жур�
 type Option = { key: string; label: string; after: Correction['after'] }
 function optionsFor({ sale }: Affected, available: number, before: Operation, { after }: Correction, { data, can }: Pick<View, 'data' | 'can'>) {
   const list: Option[] = []
-  if (after && can('operations.edit')) {
+  if (after && after.kind !== 'return' && can('operations.edit')) {
     // Чаще всего ошиблись товаром в закупке, и те же продажи тоже записаны не на тот товар.
     if (after.productId !== before.productId && sale.productId === before.productId) {
       list.push({ key: 'move', label: 'Перенести на «' + productOf(data, after.productId).name + '»', after: { ...sale, productId: after.productId } })
@@ -103,6 +103,7 @@ export function Remove({ line, removed, busy, setBusy, ...view }: View & Saving 
     <div className="line sum"><span>{productOf(view.data, line.productId).name} · {date(line.date)} · {line.quantity} шт.</span>
       <b>{money(line.quantity * line.price)}</b></div>
     <p>{line.kind === 'sale' ? 'Товар вернётся в остаток, а выручка и расходы этой продажи уйдут из отчётов.'
+      : line.kind === 'return' ? 'Продажа снова будет считаться полной. Если товар вернули на склад, он спишется обратно.'
       : 'Партия исчезнет со склада, себестоимость следующих продаж пересчитается.'} Восстановить операцию кнопкой нельзя,
       но её данные останутся в журнале изменений.</p>
     {error && <p role="alert">{error}</p>}

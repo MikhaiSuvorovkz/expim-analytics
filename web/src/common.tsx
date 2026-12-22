@@ -1,5 +1,5 @@
 import { ChevronRight, Package } from 'lucide-react'
-import type { Catalog, Channel, ExpenseType, Market, Metrics, Operation, Overview, Permission, Product } from '../../shared/contracts'
+import type { Catalog, Channel, ExpenseType, Input, Market, Metrics, Operation, Overview, Permission, Product, Sold } from '../../shared/contracts'
 
 export const pages = ['Дашборд', 'Товары', 'Склад', 'Площадки', 'Операции', 'Пользователи'] as const
 export type Page = typeof pages[number]
@@ -8,7 +8,8 @@ export const names = {
   cost: 'Себестоимость',
 }
 export type Metric = keyof typeof names
-export type Panel = 'new' | 'changes' | 'help' | 'dates' | 'markets' | { expenseType: ExpenseType } | Catalog | Metric | Product | Channel | Operation | { edit: Operation } | { remove: Operation }
+export const kinds: Record<Input['kind'], string> = { receipt: 'Поступление', sale: 'Продажа', return: 'Возврат' }
+export type Panel = 'new' | 'changes' | 'help' | 'dates' | 'markets' | { expenseType: ExpenseType } | Catalog | Metric | Product | Channel | Operation | { edit: Operation } | { remove: Operation } | { returnFor: Sold }
 export type View = { data: Overview; open: (panel: Panel) => void; can: (permission: Permission) => boolean }
 export function Logo() {
   return <div className="logo"><img alt="EXPIM" src="/expim.png"/></div>
@@ -19,7 +20,8 @@ export function money(n: number) {
   const cents = Math.abs(n) % 100
   return (n < 0 ? '−' : '') + currency.format(whole) + (cents ? ',' + String(cents).padStart(2, '0') : '') + ' ₽'
 }
-export const percent = (n: number, base: number) => base
+// Если возвратов за период больше, чем продаж, доля не имеет смысла.
+export const percent = (n: number, base: number) => base > 0
   ? (n / base * 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + '%' : '—'
 export const margin = (m: Metrics) => percent(m.profit, m.revenue)
 export const date = (d: string) => d.split('-').reverse().join('.')

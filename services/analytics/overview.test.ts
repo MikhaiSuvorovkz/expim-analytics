@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { overview } from './overview'
-import { fifo } from '../../shared/fifo'
+import { fifo, InvalidReturn } from '../../shared/fifo'
 import type { Journal } from '../../shared/contracts'
 
 function costs(...values: number[]) {
@@ -24,6 +24,12 @@ const journal: Journal = {
     { id: 3, kind: 'sale', productId: 2, date: '2026-12-07', marketplace: 'Ozon', quantity: 2, price: 120000,
       revenue: 240000, expenses: 44000, items: costs(24000, 12000, 8000) },
   ],
+  returns: [],
+}
+// Возврат по первой продаже: площадка вернула 150 ₽ комиссии и взяла 80 ₽ за обратную доставку.
+function back(fields: Partial<Journal['returns'][number]> = {}): Journal['returns'][number] {
+  return { id: 1, kind: 'return', saleId: 1, productId: 1, date: '2026-12-08', marketplace: 'Ozon', quantity: 1, price: 150000,
+    good: true, revenue: -150000, expenses: -7000, items: [{ typeId: 1, amount: -15000 }, { typeId: 4, amount: 8000 }], ...fields }
 }
 
 it('splits the first sale over two lots and deducts expenses only once', () => {
@@ -86,4 +92,43 @@ it('reports every sale without stock and lets later smaller sales use what is le
   const { sales } = fifo({ ...journal, sales: [...journal.sales, extra] }, undefined, (sale, left) => short.push([sale.id, left]))
   expect(short).toEqual([[4, 2]])
   expect(sales.map(s => s.id)).toEqual([1, 2, 3])
+})
+
+it('returns a good item to its own lot and cancels its revenue and cost', () => {
+  const { totals, returns, sales, products } = overview({ ...journal, returns: [back()] })
+  // Из партий по 800 и 1 000 ₽ возвращается единица, списанная последней.
+  expect(returns[0]).toMatchObject({ cost: -100000, profit: -43000, allocations: [{ receiptId: 2, quantity: 1 }] })
+  expect(sales[0].returned).toBe(1)
+  expect(totals).toMatchObject({ units: 5, returned: 1, revenue: 540000, cost: 300000, expenses: 122000,
+    profit: 118000, stock: 5, value: 380000 })
+  expect(totals.byType).toEqual({ 1: 54000, 2: 27000, 3: 33000, 4: 8000 })
+  expect(products[0].lots.map(l => l.left)).toEqual([0, 2])
+})
+
+it('keeps the cost of a defective item as a loss and does not restock it', () => {
+  const { totals, returns } = overview({ ...journal, returns: [back({ good: false })] })
+  expect(returns[0]).toMatchObject({ cost: 0, profit: -143000 })
+  expect(totals).toMatchObject({ cost: 400000, profit: 18000, stock: 4, value: 280000 })
+})
+
+it('reports a return on its own date and marketplace without changing earlier days', () => {
+  const data = { ...journal, returns: [back()] }
+  expect(overview(data, { to: '2026-12-07' }).totals).toEqual(overview(journal, { to: '2026-12-07' }).totals)
+  expect(overview(data, { from: '2026-12-08' }).totals).toMatchObject({ units: 0, returned: 1, revenue: -150000, profit: -43000 })
+  expect(overview(data, { from: '2026-12-08', markets: ['WB'] }).totals).toMatchObject({ returned: 0, revenue: 0, stock: 5 })
+})
+
+it('sells returned units first and restores different lots in turn', () => {
+  const next = { ...journal.sales[0], id: 4, date: '2026-12-10', quantity: 2, revenue: 300000 }
+  const { sales, returns } = fifo({ ...journal, sales: [...journal.sales, next],
+    returns: [back(), back({ id: 2, date: '2026-12-09' })] })
+  expect(returns.map(r => r.cost)).toEqual([-100000, -80000])
+  expect(sales.at(-1)!.allocations.map(a => [a.receiptId, a.quantity])).toEqual([[1, 1], [2, 1]])
+})
+
+it('rejects a return before its sale or above the sold quantity', () => {
+  expect(() => fifo({ ...journal, returns: [back({ date: '2026-12-04' })] })).toThrow(InvalidReturn)
+  expect(() => fifo({ ...journal, returns: [back({ quantity: 2 }), back({ id: 2 })] })).toThrow('не больше 2 шт.')
+  // В день продажи возврат разрешён.
+  expect(fifo({ ...journal, returns: [back({ date: '2026-12-05' })] }).returns).toHaveLength(1)
 })

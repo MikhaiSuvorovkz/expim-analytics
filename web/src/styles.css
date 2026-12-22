@@ -197,6 +197,38 @@ tbody tr:hover svg.arrow { color:var(--accent) }
 .WB { background:#f9e8fe; color:#ad1daf }
 .type.sale svg { color:#e35110 }
 .type.receipt svg { color:#07997c }
+.type.return svg { color:#8a5a00 }
+nav em { margin-left:auto; min-width:20px; padding:1px 6px; border-radius:10px; background:var(--brand); color:#1b110d; font-size:12px; font-style:normal; font-weight:650; text-align:center }
+.report td > small, .catalog-totals small { display:block; font-size:12px; font-weight:400; letter-spacing:0; color:var(--muted) }
+.entry em { font-style:normal; color:#8a5a00 }
+.load-card { padding:19px var(--pad) }
+.load-card > p { max-width:760px; margin:6px 0 14px }
+.load-card .section-top .pill { margin-right:auto }
+.next { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 16px; border-radius:12px; background:#f7f7f5; font-size:14px }
+.next small { display:block; margin-bottom:2px; font-size:12px; color:var(--muted) }
+.next .primary { flex:none }
+.source .pill { vertical-align:middle }
+.source small, .note { display:block; margin-top:4px; font-size:12.5px; color:var(--muted); overflow-wrap:anywhere }
+.note { color:#8f5600 }
+.decision { display:flex; align-items:center; justify-content:space-between; gap:12px 20px; padding:13px 0; border-top:1px solid #ededeb }
+.decision > span { min-width:0 }
+.decision > .note { max-width:210px; margin:0; text-align:right }
+.decision .actions { margin:0; flex:none; gap:8px }
+.decision .control { min-width:0; max-width:210px }
+.sources { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--gap) }
+.sources > div { padding:14px 16px 6px; border:1px solid var(--border); border-radius:12px }
+.source-name { display:flex; align-items:center; justify-content:space-between; gap:10px }
+.source-name .pill { display:inline-flex; align-items:center; gap:6px }
+.load { border-top:1px solid #ededeb }
+.load summary { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; padding:14px 0; color:inherit; font-size:13px }
+.load[open] summary { padding-bottom:4px }
+.counts { display:flex; gap:16px; margin-left:auto; color:var(--muted) }
+.counts b { color:#202020 }
+.load .change:last-child { border-bottom:0; margin-bottom:8px }
+.load .source { grid-column:auto; color:inherit }
+.sum small { font-size:13px }
+.sum > b { white-space:nowrap }
+.plan th:nth-child(2) { width:auto }
 .type small { display:none }
 .empty { flex:1; color:var(--muted); min-height:100px; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:12px; padding:20px }
 body:has(dialog[open]) { overflow:hidden }
@@ -319,9 +351,15 @@ form > .primary { width:100%; margin-top:16px; min-height:45px; font-size:14px }
   .fields { column-gap:10px }
   form input, form select { font-size:16px; padding-inline:7px }
 }
+@media(max-width:730px) {
+  .next, .decision { flex-direction:column; align-items:stretch }
+  .decision > .note { max-width:none; text-align:left }
+  .decision .actions > * { flex:1; max-width:none }
+  .sources { grid-template-columns:minmax(0,1fr) }
+  .counts { width:100%; margin:0; justify-content:space-between }
+  .plan :is(th,td):is(:nth-child(2),:nth-child(3)) { display:none }
+}
 @media(max-width:510px) {
-  nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) }
-  aside nav button { font-size:12px; gap:5px; padding:7px 2px }
   .section-top:has(> .primary) { flex-direction:column; align-items:stretch }
   .section-top:has(> .primary) .primary { width:100% }
 }
@@ -376,4 +414,22 @@ form > .primary { width:100%; margin-top:16px; min-height:45px; font-size:14px }
   .report .type { gap:3px }
   .mobile-stock { font-size:10px }
   .support button { font-size:11px }
+}
+
+/* Семь разделов не помещаются рядом с логотипом: меню уходит на вторую строку. */
+@media(min-width:731px) and (max-width:960px) {
+  aside { flex-wrap:wrap; gap:8px 16px; padding:10px 16px 12px }
+  nav { order:3; width:100%; justify-content:space-between }
+}
+@media(max-width:730px) {
+  aside nav button { position:relative; flex-direction:column; gap:4px; padding:7px 4px; font-size:12px }
+  nav em { position:absolute; top:3px; left:calc(50% + 7px); margin:0; min-width:16px; padding:0 4px; font-size:11px }
+}
+@media(max-width:610px) {
+  nav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) }
+}
+@media(max-width:360px) {
+  aside { padding-inline:10px }
+  aside nav button { padding-inline:0; font-size:10.5px }
+  .segments button { padding-inline:5px; font-size:12px }
 }

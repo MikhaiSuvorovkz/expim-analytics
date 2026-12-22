@@ -1,7 +1,7 @@
 import pg from 'pg'
 import type { FastifyInstance } from 'fastify'
 import type { Affected } from '../../shared/contracts'
-import { InsufficientStock } from '../../shared/fifo'
+import { InsufficientStock, InvalidReturn } from '../../shared/fifo'
 
 export class Refusal extends Error {
   constructor(readonly statusCode: number, message: string) { super(message) }
@@ -13,6 +13,8 @@ export class LinkedSales extends InsufficientStock {
 const constraints: Record<string, string> = {
   sales_marketplace_fk: 'Сначала добавьте площадку в разделе «Площадки».',
   sale_expenses_type_id_fkey: 'Проверьте вид расхода.',
+  return_expenses_type_id_fkey: 'Проверьте вид расхода.',
+  returns_sale_id_fkey: 'По этой продаже есть возврат. Сначала удалите его.',
   users_role_id_fkey: 'Выберите роль.',
 }
 
@@ -20,7 +22,7 @@ export function handleErrors(app: FastifyInstance) {
   app.setErrorHandler((err: Error & { statusCode?: number }, _request, reply) => {
     if (err instanceof Refusal) return reply.code(err.statusCode).send({ error: err.message })
     if (err instanceof LinkedSales) return reply.code(409).send({ error: err.message, affected: err.affected })
-    if (err instanceof InsufficientStock) return reply.code(409).send({ error: err.message })
+    if (err instanceof InsufficientStock || err instanceof InvalidReturn) return reply.code(409).send({ error: err.message })
     if (err instanceof RangeError) return reply.code(400).send({ error: err.message })
     const known = err instanceof pg.DatabaseError && err.constraint && constraints[err.constraint]
     if (known) return reply.code(400).send({ error: known })
