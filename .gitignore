@@ -8,3 +8,5 @@ coverage/
 *.log
 .DS_Store
 *.tsbuildinfo
+# Личные файлы: сообщения с паролями и заметки
+/private/
