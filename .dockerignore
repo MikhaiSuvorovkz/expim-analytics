@@ -12,3 +12,4 @@
 !shared/**
 **/node_modules
 **/dist
+**/dist-services

@@ -1,9 +1,14 @@
 # Размещение на сервере. Пароли обязательны и берутся из .env, значений по умолчанию нет.
+# Ограничения памяти рассчитаны на сервер с 1 ГБ, где работают и другие приложения.
 name: expim-prod
 
 x-service: &service
-  image: expim-analytics:prod
+  image: ghcr.io/mikhaisuvorovkz/expim-analytics-api:${EXPIM_TAG:-latest}
+  build:
+    context: .
+    target: api
   init: true
+  mem_limit: 128m
   restart: unless-stopped
   logging: &logging
     driver: json-file
@@ -19,8 +24,10 @@ x-api-check: &api-check
 
 services:
   db:
-    image: postgres:17
+    image: postgres:17-alpine
+    command: postgres -c shared_buffers=32MB -c max_connections=20
     restart: unless-stopped
+    mem_limit: 128m
     logging: *logging
     environment:
       POSTGRES_USER: expim
@@ -39,12 +46,7 @@ services:
 
   operations:
     <<: *service
-    build:
-      context: .
-      target: dev
-    command: npx tsx services/operations/index.ts
     environment:
-      NODE_ENV: production
       PGHOST: db
       PGUSER: expim
       PGDATABASE: expim
@@ -58,10 +60,8 @@ services:
 
   analytics:
     <<: *service
-    pull_policy: never
-    command: npx tsx services/analytics/index.ts
+    command: node analytics/index.mjs
     environment:
-      NODE_ENV: production
       OPERATIONS_URL: http://operations:3000
     depends_on:
       operations:
@@ -72,8 +72,9 @@ services:
     build:
       context: .
       target: site
-    image: expim-analytics-site:prod
+    image: ghcr.io/mikhaisuvorovkz/expim-analytics-site:${EXPIM_TAG:-latest}
     restart: unless-stopped
+    mem_limit: 64m
     logging: *logging
     # Снаружи порт закрыт. К нему обращается только прокси сервера, который отвечает за домен и HTTPS.
     ports:

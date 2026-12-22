@@ -8,30 +8,32 @@
     "analytics": "tsx watch services/analytics/index.ts",
     "check": "tsc --noEmit",
     "build": "npm run check && vite build",
+    "build:services": "esbuild services/operations/index.ts services/analytics/index.ts --bundle --platform=node --target=node22 --format=esm --external:pg-native --outdir=dist-services --out-extension:.js=.mjs --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\"",
     "test": "vitest run --root ."
   },
   "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
     "fastify": "^5.6.0",
+    "lucide-react": "^0.552.0",
     "pg": "^8.16.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "recharts": "^3.3.0",
-    "lucide-react": "^0.552.0",
-    "clsx": "^2.1.1",
-    "tailwind-merge": "^3.3.1",
-    "class-variance-authority": "^0.7.1"
+    "tailwind-merge": "^3.3.1"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
     "@types/node": "^22.18.0",
     "@types/pg": "^8.15.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "@tailwindcss/vite": "^4.1.0",
-    "tailwindcss": "^4.1.0",
-    "vite": "^7.2.0",
     "@vitejs/plugin-react": "^5.1.0",
+    "esbuild": "^0.28.2",
+    "tailwindcss": "^4.1.0",
     "tsx": "^4.20.0",
     "typescript": "~5.9.0",
+    "vite": "^7.2.0",
     "vitest": "4.0.18"
   }
 }
