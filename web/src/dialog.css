@@ -4,7 +4,9 @@ dialog {
   color:inherit; background:white; box-shadow:0 18px 60px #1c120b40; overflow:auto;
   overscroll-behavior:contain; scroll-padding-top:76px
 }
-dialog::backdrop { background:#1a171480 }
+dialog::backdrop { background:#1a171466; backdrop-filter:blur(5px) }
+dialog[data-size=small] { width:min(460px, calc(100% - 36px)) }
+dialog[data-size=wide] { width:min(860px, calc(100% - 36px)) }
 dialog[open] { animation:appear .16s ease-out }
 @keyframes appear { from { opacity:0; transform:translateY(8px) } }
 @media (prefers-reduced-motion:reduce) { dialog[open] { animation:none } }
@@ -26,12 +28,9 @@ dialog[open] { animation:appear .16s ease-out }
 .operation-heading .remove:hover svg { color:inherit }
 .danger { background:var(--red); color:white }
 .danger:hover { background:#a32c3c }
-.condition { margin-top:6px }
 .wide { width:100%; min-height:45px; margin-top:12px; font-size:14px }
 .linked-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,260px); align-items:center; gap:8px 16px; padding:12px 0; border-bottom:1px solid #ededeb }
 .linked-row small { display:block; margin-top:3px; font-size:12px; color:var(--muted); overflow-wrap:anywhere }
-.linked-row select { width:100%; height:43px; padding:0 11px; border:1px solid #dededb; border-radius:9px; background:white; font-size:14px }
-.linked-row .deleting { color:var(--red); border-color:#e7a5ad }
 .change { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:3px 12px; padding:11px 0; border-bottom:1px solid #ededeb; font-size:13px }
 .change time { color:var(--muted) }
 .change > span { grid-column:1 / -1; font-size:13px; color:#52524e; overflow-wrap:anywhere }
@@ -40,6 +39,7 @@ dialog[open] { animation:appear .16s ease-out }
 .drawer-body .entry .brand { max-width:100%; text-overflow:ellipsis; overflow:hidden }
 .drawer-body .entry span, fieldset { min-width:0 }
 .operation-form .segments { margin-top:0 }
+.field > .segments { margin-top:6px !important }
 .operation-form .segments button { font-size:14px }
 .operation-form .segments button[aria-pressed=true] { color:#252525 }
 .operation-form .segments button[aria-pressed=true] svg { color:#e14b06 }
@@ -53,11 +53,15 @@ dialog[open] { animation:appear .16s ease-out }
   font-weight:400; text-align:left
 }
 .picker-trigger span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.picker-trigger:hover, .picker-trigger[aria-expanded=true], form select:hover { border-color:var(--brand) }
+.picker-trigger:hover, .picker-trigger[aria-expanded=true] { border-color:var(--brand) }
 .picker-menu {
-  position:absolute; left:0; z-index:3; width:100%; min-width:215px; background:white;
+  position:absolute; left:0; z-index:4; width:100%; min-width:215px; background:white;
   padding:5px; border:1px solid var(--border); border-radius:11px; box-shadow:0 8px 24px #291e151f
 }
+.picker-menu.end { left:auto; right:0 }
+.picker .deleting { color:var(--red) }
+.linked-row .picker-trigger { margin:0 }
+.filter .picker-trigger { margin:0; height:41px; border-radius:10px; font-size:13px; font-weight:500; min-width:150px; max-width:230px }
 .picker-menu.above { bottom:calc(100% + 5px) }
 .picker-menu.below { top:calc(100% + 5px) }
 .picker-options { max-height:min(178px, 32vh); overflow:auto; overscroll-behavior:contain }
@@ -78,14 +82,45 @@ dialog[open] { animation:appear .16s ease-out }
 .cost-row input, .cost-heading span:last-child { text-align:right; font-variant-numeric:tabular-nums }
 .cost-row .remove:hover { color:var(--red); background:#fff1ee }
 .costs .link { margin:7px 0 -5px -8px; padding:0 8px; min-height:36px }
+.verdict { display:flex; align-items:center; gap:13px; margin:4px 0 16px; padding:14px 16px; border-radius:12px; font-size:14px }
+.verdict b { display:block; margin-bottom:2px; font-size:15px }
+.verdict svg { flex:none }
+.verdict strong { margin-left:auto; font-size:18px; white-space:nowrap; font-variant-numeric:tabular-nums }
+.verdict small { display:block; font-size:12px; font-weight:500; text-align:right }
+.verdict.same { background:#e9f6f1 }
+.verdict.same svg { color:var(--green) }
+.verdict.apart { background:#fff2ea }
+.verdict.apart :is(svg,strong) { color:#ac3603 }
+.compared { margin-bottom:14px; padding:15px 16px; border:1px solid var(--border); border-radius:14px }
+.compared > p { margin:10px 0 0 }
+.compared .actions { flex-wrap:wrap; justify-content:flex-end; margin-top:13px; gap:8px }
+.compared .picker { width:220px }
+.compared .picker-trigger { margin:0 }
+.versions { display:grid; grid-template-columns:minmax(0,1fr) repeat(2,minmax(0,1fr)); gap:5px 10px; margin-top:13px; font-size:14px; font-variant-numeric:tabular-nums }
+.versions > b { padding:0 11px; font-size:12px; font-weight:500; color:var(--muted) }
+.version { display:contents }
+.version > * { padding:8px 11px; border-radius:8px; overflow-wrap:anywhere }
+.version > :first-child { padding-left:0; color:#62625f }
+.version > .changed { background:#fff2ea; font-weight:600 }
+.version.total > * { border-top:1px solid #ededeb; border-radius:0 }
+.version.total > * + * { margin-left:-10px; padding-left:21px }
+.version > .missing { grid-column:3; display:flex; flex-direction:column; justify-content:center; gap:4px; border:1px dashed #e3b99f; background:#fffaf7; color:#62625f; font-size:13px; text-align:center }
+.missing b { color:#ac3603; font-size:14px }
 @media (max-width:660px) {
-  dialog { width:100%; margin:auto 0 0; max-height:calc(100dvh - 72px); border-radius:18px 18px 0 0 }
+  dialog, dialog[data-size] { width:100%; margin:auto 0 0; max-height:calc(100dvh - 72px); border-radius:18px 18px 0 0 }
   .drawer-header { padding:16px 16px 11px }
   .drawer-header h2 { font-size:21px }
   .drawer-body { padding:2px 16px 26px }
   .linked-row { grid-template-columns:minmax(0,1fr) }
-  .linked-row select { font-size:16px }
   .leave { padding-inline:16px }
+  .filter .picker-trigger { min-width:0; max-width:none; padding-inline:12px }
+  .verdict { gap:10px; padding:12px 13px; font-size:13px }
+  .compared { padding:13px 12px }
+  .compared .actions > * { flex:1 }
+  .versions { grid-template-columns:minmax(0,.8fr) repeat(2,minmax(0,1fr)); gap:5px 6px; font-size:13px }
+  .versions > b, .version > * { padding-inline:8px }
+  .versions > b { white-space:nowrap }
+  .version.total > * + * { margin-left:-6px; padding-left:14px }
   .leave span { width:100% }
   .operation-form .fields { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .operation-form .fields > :nth-child(-n+2) { grid-column:1 / -1 }

@@ -3,6 +3,7 @@ import type { Catalog } from '../../shared/contracts'
 import { order } from '../../shared/fifo'
 import { ArrowDownLeft, ArrowUpRight, History, Plus, Undo2 } from 'lucide-react'
 import { Arrow, Brand, Empty, ProductName, Segments, date, kinds, margin, money, productOf, type View } from './common'
+import { CatalogPicker } from './Picker'
 
 function Totals({ data: { totals: t } }: Pick<View, 'data'>) {
   return <dl className="card catalog-totals">
@@ -58,7 +59,8 @@ export function Report({ data, open, can, catalog }: View & { catalog?: Catalog 
 }
 
 export const icons = { receipt: ArrowDownLeft, sale: ArrowUpRight, return: Undo2 }
-export function Operations({ data, open, revision }: View & { revision: number }) {
+export function Operations(view: View) {
+  const { data, open, revision } = view
   const [type, setType] = useState(0)
   const [id, setId] = useState(0)
   const [savedRevision, setRevision] = useState(revision)
@@ -71,10 +73,7 @@ export function Operations({ data, open, revision }: View & { revision: number }
   return <section className="card report">
     <div className="section-top">
       <Segments labels={['Все', 'Поступления', 'Продажи', 'Возвраты']} value={type} change={setType}/>
-      <div className="limit"><select className="control" value={id} aria-label="Товар" onChange={e => setId(Number(e.target.value))}>
-        <option value={0}>Все товары</option>
-        {data.products.map(p => <option value={p.id} key={p.id}>{p.name}</option>)}
-      </select>
+      <div className="limit"><CatalogPicker catalog="products" view={view} filter all="Все товары" creatable={false} value={id} choose={setId}/>
       <button className="control" onClick={() => open('changes')}><History size={16}/>Журнал изменений</button></div>
     </div>
     <div className="scroll"><table className="journal">

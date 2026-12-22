@@ -3,15 +3,32 @@ import { nameLimits, type Catalog } from '../../shared/contracts'
 import { api, failure } from './api'
 import type { Saving } from './Drawer'
 
-type Props = Saving & { catalog: Catalog; onCreated: (record: { id?: number; name: string }) => void }
+export const texts: Record<Catalog, Record<'title' | 'label' | 'choose' | 'add' | 'field' | 'example' | 'note' | 'submit', string>> = {
+  products: {
+    title: 'Новый товар', label: 'Товар', choose: 'Выберите товар', add: 'Создать товар',
+    field: 'Название товара', example: 'Например, термокружка', submit: 'Добавить товар',
+    note: 'Товар появится на общем складе с нулевым остатком. Чтобы пополнить запас, добавьте поступление.',
+  },
+  marketplaces: {
+    title: 'Новая площадка', label: 'Площадка', choose: 'Выберите площадку', add: 'Добавить площадку',
+    field: 'Название площадки', example: 'Например, Авито', submit: 'Добавить площадку',
+    note: 'Площадка появится в фильтре и в форме продажи. Операции вносятся вручную.',
+  },
+  'expense-types': {
+    title: 'Новый вид расхода', label: 'Вид расхода', choose: 'Выберите вид', add: 'Новый вид расхода',
+    field: 'Название вида расхода', example: 'Например, упаковка', submit: 'Добавить вид расхода',
+    note: 'Новый вид будет доступен и в следующих продажах.',
+  },
+}
+type Props = Saving & { catalog: Catalog; suggest?: string; onCreated: (record: { id?: number; name: string }) => void }
 
-export function CatalogForm({ catalog, onCreated, busy, setBusy }: Props) {
-  const expense = catalog === 'expense-types'
-  const product = catalog === 'products'
-  const [name, setName] = useState('')
+export function CatalogForm({ catalog, suggest = '', onCreated, busy, setBusy }: Props) {
+  const text = texts[catalog]
+  const [name, setName] = useState(suggest)
   const [error, setError] = useState('')
   async function submit(e: FormEvent) {
     e.preventDefault()
+    e.stopPropagation() // окно может быть открыто из другой формы, её отправлять нельзя
     if (busy || !name.trim()) return
     setBusy(true)
     setError('')
@@ -22,16 +39,12 @@ export function CatalogForm({ catalog, onCreated, busy, setBusy }: Props) {
     } finally { setBusy(false) }
   }
   return <form onSubmit={submit}>
-    <label>{expense ? 'Название вида расхода' : product ? 'Название товара' : 'Название площадки'}
-      <input name="name" required maxLength={nameLimits[catalog]} disabled={busy} value={name}
-        placeholder={expense ? 'Например, упаковка' : product ? 'Например, термокружка' : 'Например, Авито'}
+    <label>{text.field}
+      <input name="name" data-autofocus required maxLength={nameLimits[catalog]} disabled={busy} value={name} placeholder={text.example}
         onChange={e => { setName(e.target.value); setError('') }}/>
     </label>
-    <p>{expense ? 'Новый вид будет доступен и в следующих продажах.' : product ? 'Товар появится на общем складе с нулевым остатком. Чтобы пополнить запас, добавьте поступление.'
-      : 'Площадка появится в фильтре и в форме продажи. Операции вносятся вручную.'}</p>
+    <p>{text.note}</p>
     {error && <p role="alert">{error}</p>}
-    <button type="submit" className="primary" disabled={busy || !name.trim()}>
-      {busy ? 'Сохраняем…' : expense ? 'Добавить вид расхода' : product ? 'Добавить товар' : 'Добавить площадку'}
-    </button>
+    <button type="submit" className="primary" disabled={busy || !name.trim()}>{busy ? 'Сохраняем…' : text.submit}</button>
   </form>
 }

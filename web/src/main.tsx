@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeftRight, CalendarDays, CheckCircle2, ChevronDown, CircleHelp, CloudDownload,
   LayoutDashboard, LogOut, Package, Plus, RefreshCw, Store, UsersRound, Warehouse as WarehouseIcon } from 'lucide-react'
 import { cn } from './lib/utils'
-import type { Filters, Overview, Permission, User } from '../../shared/contracts'
+import type { Catalog, Filters, Overview, Permission, User } from '../../shared/contracts'
 import { api, ApiError, signedOut } from './api'
 import { Logo, pages, range, type Page, type Panel } from './common'
 import { Dashboard } from './Dashboard'
@@ -71,7 +71,14 @@ function App({ user, reload, leave }: { user: User; reload: () => void; leave: (
     update(next)
   }
   const bounds = { from: filters.from || data?.first || '', to: filters.to || (warehouse ? current : data?.last) || '' }
-  const view = data && { data, open, can }
+  const view = data && {
+    data, open, can, revision,
+    added: (catalog: Catalog, { id }: { id?: number }) => {
+      if (catalog === 'products') setProductId(id)
+      refresh(n => n + 1)
+    },
+    changed: (message: string) => { setNotice(message); refresh(n => n + 1) },
+  }
   const go = (next: Page) => { setPage(next); window.scrollTo(0,0) }
   return <div className="shell">
     <aside>
@@ -97,8 +104,8 @@ function App({ user, reload, leave }: { user: User; reload: () => void; leave: (
     <main>
       <header>
         <h1>{section}</h1>
-        {section !== 'Пользователи' && section !== 'Загрузка' && <>
-        <div className="filters">
+        {section !== 'Пользователи' && <>
+        {section !== 'Загрузка' && <div className="filters">
           <button className={cn('control', (filters.from || filters.to) && 'selected')} disabled={!data}
             onClick={() => open('dates')}><CalendarDays size={17}/>{range(bounds.from, bounds.to)}<ChevronDown size={15}/></button>
           {!warehouse && <div className="market-filter">
@@ -108,7 +115,7 @@ function App({ user, reload, leave }: { user: User; reload: () => void; leave: (
                 ? filters.markets[0] : 'Площадки · ' + filters.markets.length}</span><ChevronDown size={15}/>
             </button>
           </div>}
-        </div>
+        </div>}
         {can('operations.create') && <button className="primary" disabled={loading || error} onClick={() => open('new')}><Plus size={19}/>Операция</button>}
         </>}
       </header>
@@ -118,20 +125,19 @@ function App({ user, reload, leave }: { user: User; reload: () => void; leave: (
         <div className={cn('page', loading && 'loading')} aria-busy={loading}>
           {section === 'Дашборд' && <Dashboard {...view} review={() => go('Загрузка')}/>}
           {section === 'Товары' && <Report {...view} catalog="products"/>}
-          {warehouse && <Warehouse {...view} on={on} from={filters.from} current={current} revision={revision}
+          {warehouse && <Warehouse {...view} on={on} from={filters.from} current={current}
             setDay={showDay}/>}
           {section === 'Площадки' && <Report {...view} catalog="marketplaces"/>}
-          {section === 'Операции' && <Operations {...view} revision={revision}/>}
-          {section === 'Загрузка' && <Imports {...view} revision={revision} changed={message => { setNotice(message); refresh(n => n + 1) }}/>}
+          {section === 'Операции' && <Operations {...view}/>}
+          {section === 'Загрузка' && <Imports {...view}/>}
         </div>}
       {view && stack.length > 0 && <Drawer {...view} bounds={bounds} productId={productId}
         initialDate={lastDate}
         selected={filters.markets} applyMarkets={markets => update({ ...filters, markets })}
         panel={stack.at(-1)!} close={close} back={stack.length > 1 ? () => setStack(s => s.slice(0,-1)) : undefined}
         apply={dates => { setLastDate(undefined); update({ markets: filters.markets, ...dates }) }}
-        created={(catalog, { id, name }, nested) => {
+        created={(catalog, { id, name }) => {
           if (catalog === 'products') setProductId(id)
-          if (nested) { refresh(n => n + 1); return }
           const next = { ...filters }
           if (catalog === 'marketplaces' && next.markets) next.markets = [...next.markets, name]
           setNotice(catalog === 'products' ? 'Товар добавлен' : 'Площадка добавлена')

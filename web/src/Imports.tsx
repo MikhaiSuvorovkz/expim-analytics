@@ -1,45 +1,16 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, CloudDownload, RotateCcw, TriangleAlert } from 'lucide-react'
-import type { ImportLine, ImportReport, Imports as State, SourceLine, SourceStatus } from '../../shared/contracts'
+import { CloudDownload, RotateCcw } from 'lucide-react'
+import type { ImportLine, ImportReport, Imports as State } from '../../shared/contracts'
 import { api, failure } from './api'
-import { Brand, Empty, date, kinds, money, plural, type View } from './common'
+import { Empty, money, type View } from './common'
+import { Decision, importsUrl, SourceRow, useImportAction } from './Decision'
 import { Diff } from './History'
 import { Modal } from './Modal'
-
-const url = '/api/operations/imports'
-const labels: Record<SourceStatus, string> = {
-  applied: 'Учтено', kept: 'Оставлено как в учёте', sku: 'Неизвестный артикул', sale: 'Нет продажи',
-  stock: 'Не хватает товара', manual: 'Исправлено вручную', error: 'Нельзя учесть',
-}
-type Act = (path: string, body?: object) => Promise<void>
-
-function Line({ line: l }: { line: SourceLine }) {
-  return <span className="source"><b>{kinds[l.kind]}</b> <Brand market={l.marketplace}/> <span className={'pill ' + (l.status === 'applied' ? 'green' : 'amber')}>{labels[l.status]}</span>
-    <small>{date(l.date)} · {l.title}, артикул {l.sku} · {l.quantity} шт. · к выплате {money(l.payout)}</small></span>
-}
-
-function Decision({ line, data, can, busy, act }: Pick<View, 'data' | 'can'> & { line: SourceLine; busy: boolean; act: Act }) {
-  const [productId, setProduct] = useState(0)
-  const { marketplace, externalId, sku, status } = line
-  return <div className="decision">
-    <span><Line line={line}/>{status !== 'sku' && <small className="note">{line.note}</small>}</span>
-    {status === 'sku' && can('imports.run') && <div className="actions">
-      <select className="control" aria-label={'Товар для артикула ' + sku} value={productId} onChange={e => setProduct(Number(e.target.value))}>
-        <option value={0}>Какой это товар?</option>{data.products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-      </select>
-      <button className="primary" disabled={busy || !productId} onClick={() => void act('/listings', { marketplace, sku, productId })}>Связать</button>
-    </div>}
-    {status === 'manual' && can('operations.edit') && <div className="actions">
-      <button className="control" disabled={busy} onClick={() => void act('/resolve', { marketplace, externalId, accept: false })}>Оставить как есть</button>
-      <button className="primary" disabled={busy} onClick={() => void act('/resolve', { marketplace, externalId, accept: true })}>Взять с площадки</button>
-    </div>}
-    {status === 'stock' && <small className="note">Добавьте поступление и повторите загрузку.</small>}
-  </div>
-}
+import { Sources } from './Reconciliation'
 
 function Change({ line: l, data }: { line: ImportLine; data: View['data'] }) {
   return <div className="change">
-    <Line line={l}/>
+    <SourceRow line={l}/>
     <time>{l.operationId ? '№' + l.operationId : ''}</time>
     {l.before && l.after && l.status === 'applied' && <Diff before={l.before} after={l.after} data={data}/>}
     {l.status !== 'applied' && <span>{l.note}</span>}
@@ -58,32 +29,21 @@ function Report({ report: r, data, open }: { report: ImportReport; data: View['d
 }
 
 // Загрузка операций с площадок: повторы, изменения задним числом, неизвестные артикулы и сверка.
-export function Imports({ data, can, revision, changed }: Pick<View, 'data' | 'can'> & { revision: number; changed: (message: string) => void }) {
+export function Imports(view: View) {
+  const { data, open, can, revision, changed } = view
   const [state, setState] = useState<State>()
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState('')
   const [asking, ask] = useState(false)
+  const { busy, error, act } = useImportAction(message => { ask(false); changed(message) })
   useEffect(() => {
     const controller = new AbortController()
-    api<State>(url, { signal: controller.signal })
+    api<State>(importsUrl, { signal: controller.signal })
       .then(setState)
-      .catch(err => { if (!controller.signal.aborted) setError(failure(err, 'Не удалось получить данные загрузок')) })
+      .catch(err => { if (!controller.signal.aborted) setFailed(failure(err, 'Не удалось получить данные загрузок')) })
     return () => controller.abort()
   }, [revision])
 
-  async function act(path: string, body?: object, done = 'Готово, отчёты пересчитаны') {
-    setBusy(true)
-    setError('')
-    try {
-      await api(url + path, { method: 'POST', body: body ?? {} })
-      ask(false)
-      changed(done)
-    } catch (err) {
-      ask(false)
-      setError(failure(err, 'Нет ответа сервера. Обновите страницу и проверьте историю загрузок.'))
-    } finally { setBusy(false) }
-  }
-  if (!state) return error ? <div className="card empty">{error}</div> : <div className="empty">Загружаем…</div>
+  if (!state) return failed ? <div className="card empty">{failed}</div> : <div className="empty">Загружаем…</div>
   const { waiting, sources, log } = state
   return <>
     <section className="card load-card">
@@ -97,22 +57,15 @@ export function Imports({ data, can, revision, changed }: Pick<View, 'data' | 'c
     </section>
     {waiting.length > 0 && <section className="card load-card">
       <div className="section-top"><h2>Ждут решения · {waiting.length}</h2></div>
-      <p>Пока {plural(waiting.length, 'эта операция не учтена', 'эти операции не учтены', 'эти операции не учтены')}, прибыль и остатки неполные.</p>
-      {waiting.map(line => <Decision key={line.marketplace + line.externalId} {...{ line, data, can, busy }} act={act}/>)}
+      <p>Пока решения нет, прибыль и остатки могут отличаться от данных площадки.</p>
+      {waiting.map(line => <div className="decision" key={line.marketplace + line.externalId}>
+        <span><SourceRow line={line}/>{line.status !== 'sku' && <small className="note">{line.note}</small>}</span>
+        <Decision {...view} line={line}/></div>)}
     </section>}
     {log.length > 0 && <section className="card load-card">
       <div className="section-top"><h2>Сверка с площадками</h2></div>
-      <div className="sources">{sources.map(({ marketplace, theirs, ours }) => {
-        const matched = theirs.count === ours.count && theirs.payout === ours.payout
-        return <div key={marketplace}>
-          <span className="source-name"><Brand market={marketplace}/>
-            <span className={'pill ' + (matched ? 'green' : 'red')}>{matched ? <CheckCircle2 size={14}/> : <TriangleAlert size={14}/>}
-              {matched ? 'Сходится' : 'Расхождение ' + money(theirs.payout - ours.payout)}</span></span>
-          <div className="line"><span>По отчёту площадки · {theirs.count} {plural(theirs.count, 'операция', 'операции', 'операций')}</span><b>{money(theirs.payout)}</b></div>
-          <div className="line"><span>В учёте · {ours.count} {plural(ours.count, 'операция', 'операции', 'операций')}</span><b>{money(ours.payout)}</b></div>
-        </div>
-      })}</div>
-      <p>Сравниваем сумму к выплате: выручка минус возвраты и удержания. Рекламу и операции, внесённые вручную, не учитываем.</p>
+      <p>Сумма к выплате по отчёту площадки и по нашему учёту. Нажмите на площадку, чтобы сравнить операции.</p>
+      <Sources sources={sources} open={open}/>
     </section>}
     <section className="card load-card">
       <div className="section-top"><h2>История загрузок</h2>
@@ -123,6 +76,7 @@ export function Imports({ data, can, revision, changed }: Pick<View, 'data' | 'c
     {asking && <Modal title="Начать заново" busy={busy} close={() => ask(false)}>
       <p>Все операции, загруженные с площадок, и возвраты по ним удалятся. Записи, внесённые вручную, останутся.
         Следующая загрузка снова начнётся с первого дня.</p>
+      {error && <p role="alert">{error}</p>}
       <button className="primary danger wide" disabled={busy} onClick={() => void act('/reset', undefined, 'Загруженные операции удалены')}>
         {busy ? 'Удаляем…' : 'Удалить загруженное'}</button>
     </Modal>}

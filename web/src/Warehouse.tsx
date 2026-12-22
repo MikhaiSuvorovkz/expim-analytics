@@ -5,6 +5,7 @@ import { validDate, type StockDay, type StockItem, type Warehouse as Stock } fro
 import { shift } from '../../shared/plan'
 import { api, failure } from './api'
 import { Arrow, Brand, Empty, ProductName, Segments, date, kinds, money, percent, plural, productOf, short, type View } from './common'
+import { CatalogPicker } from './Picker'
 import { Plan } from './Plan'
 import { icons } from './Tables'
 
@@ -12,7 +13,6 @@ type Props = View & {
   on: string
   from?: string
   current: string // дата, на которую склад показывается без фильтра
-  revision: number
   setDay: (day: string) => void
 }
 const thresholds = [7, 14, 30]
@@ -196,9 +196,7 @@ export function Warehouse(props: Props) {
     <section className="card report" ref={log}>
       <div className="section-top"><h2>Движения товара</h2>
         <div className="limit"><Segments labels={['Все', 'Поступления', 'Отгрузки', 'Возвраты']} value={type} change={setType}/>
-          <select className="control" value={productId} aria-label="Товар" onChange={e => setProduct(Number(e.target.value))}>
-            <option value={0}>Все товары</option>{items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
-          </select></div></div>
+          <CatalogPicker catalog="products" view={props} filter all="Все товары" creatable={false} value={productId} choose={setProduct}/></div></div>
       <div className="scroll"><table className="moves">
         <thead><tr><th>Движение</th><th>Дата</th><th>Товар</th><th>Площадка</th><th>Количество</th><th>Себестоимость</th><th>Остаток после</th><th/></tr></thead>
         <tbody>{moves.map(move => {

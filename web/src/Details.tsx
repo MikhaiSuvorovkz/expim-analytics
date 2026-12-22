@@ -123,7 +123,10 @@ function ReturnDetail({ line: r, data, open, can }: View & { line: Returned }) {
   </>
 }
 
-export function Details({ panel, ...view }: View & { panel: Exclude<Panel,Catalog|'help'|'dates'|'markets'|'new'|'changes'|{ edit: Operation }|{ remove: Operation }|{ returnFor: Sold }> }) {
+// Окна, которые только показывают данные. Формы и журнал выбирает Drawer.
+export type DetailPanel = Exclude<Panel, Catalog | 'help' | 'dates' | 'markets' | 'new' | 'changes'
+  | { edit: unknown } | { remove: unknown } | { returnFor: unknown } | { add: unknown } | { compare: unknown }>
+export function Details({ panel, ...view }: View & { panel: DetailPanel }) {
   const { data, open } = view
   if (typeof panel === 'string') {
     if (panel === 'value') return <>

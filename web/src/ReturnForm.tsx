@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { PackageCheck, PackageX } from 'lucide-react'
 import type { Affected, Correction, Expense, ExpenseKey, ReturnInput, Returned, Sold } from '../../shared/contracts'
 import { api, failure } from './api'
-import { Brand, date, money, productOf } from './common'
+import { Brand, date, money, productOf, Segments } from './common'
 import type { Props, Saving } from './Drawer'
 import { Amount, kopecks, rubles } from './Editor'
 import { correct, Linked, linkedTo } from './Linked'
@@ -75,10 +75,8 @@ export function ReturnForm({ data, can, saved, bounds, busy, setBusy, sale, oper
           }}/></label>
       </div>
       <div className="field">Состояние товара
-        <div className="segments condition">
-          <button type="button" aria-pressed={good} onClick={() => setGood(true)}><PackageCheck size={17}/>Годен, на склад</button>
-          <button type="button" aria-pressed={!good} onClick={() => setGood(false)}><PackageX size={17}/>Брак, списать</button>
-        </div>
+        <Segments labels={[<><PackageCheck size={17}/>Годен, на склад</>, <><PackageX size={17}/>Брак, списать</>]}
+          value={good ? 0 : 1} change={i => setGood(!i)}/>
       </div>
       <p>{good ? 'Товар вернётся в ту партию, из которой его списали, по той же закупочной цене.'
         : 'На склад товар не вернётся. Его закупочная цена останется в убытке.'}</p>

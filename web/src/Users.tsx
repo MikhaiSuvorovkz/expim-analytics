@@ -4,6 +4,7 @@ import { minPassword, permissions, type Account, type Permission, type Role } fr
 import { api, failure } from './api'
 import { Arrow } from './common'
 import { Modal } from './Modal'
+import { Picker } from './Picker'
 
 type Data = { users: Account[]; roles: Role[] }
 type Editing = 'user' | 'role' | Account
@@ -12,11 +13,12 @@ function UserForm({ user, roles, done, busy, setBusy }: {
   user?: Account; roles: Role[]; done: () => void; busy: boolean; setBusy: (busy: boolean) => void
 }) {
   const [error, setError] = useState('')
+  const [roleId, setRole] = useState(user?.roleId ?? roles.find(r => !r.permissions.includes('users.manage'))?.id)
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
     const body = { name: form.get('name'), login: form.get('login'), password: form.get('password'),
-      roleId: Number(form.get('role')), active: form.get('active') === 'on' }
+      roleId, active: form.get('active') === 'on' }
     setBusy(true)
     setError('')
     try {
@@ -30,8 +32,7 @@ function UserForm({ user, roles, done, busy, setBusy }: {
     <div className="fields">
       <label>Имя<input name="name" required maxLength={80} defaultValue={user?.name}/></label>
       <label>Логин<input name="login" required maxLength={40} defaultValue={user?.login} disabled={!!user} autoComplete="off" autoCapitalize="none"/></label>
-      <label>Роль<select name="role" defaultValue={user?.roleId ?? roles.find(r => !r.permissions.includes('users.manage'))?.id}>
-        {roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+      <div className="field">Роль<Picker label="Роль" options={roles} value={roleId} choose={setRole}/></div>
       <label>{user ? 'Новый пароль' : 'Пароль'}<input name="password" type="password" required={!user} minLength={minPassword}
         autoComplete="new-password" placeholder={user ? 'Оставить прежний' : 'Не короче ' + minPassword + ' символов'}/></label>
     </div>

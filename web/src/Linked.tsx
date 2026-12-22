@@ -3,6 +3,7 @@ import type { Affected, Correction, Operation } from '../../shared/contracts'
 import { api, ApiError, failure } from './api'
 import { Brand, date, money, plural, productOf, type View } from './common'
 import type { Saving } from './Drawer'
+import { Picker } from './Picker'
 
 export function correct(changes: Correction[]) {
   return api('/api/operations/corrections', { method: 'POST', body: { changes } })
@@ -66,10 +67,9 @@ export function Linked({ before, change, affected, data, can, busy, setBusy, can
     {rows.map(({ item: { id, sale }, options, option }) => <div className="linked-row" key={id}>
       <span><b>Продажа №{id}</b> <Brand market={sale.marketplace}/>
         <small>{date(sale.date)} · {productOf(data, sale.productId).name} · {sale.quantity} шт. × {money(sale.price)}</small></span>
-      {option ? <select className={option.after ? undefined : 'deleting'} aria-label={'Что сделать с продажей №' + id} value={option.key} disabled={busy}
-        onChange={e => { setChosen({ ...chosen, [id]: e.target.value }); setError('') }}>
-        {options.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
-      </select> : <span className="muted">Нужно право удалять операции</span>}
+      {option ? <Picker label={'Что сделать с продажей №' + id} value={option.key} disabled={busy}
+        options={options.map(o => ({ id: o.key, name: o.label, danger: !o.after }))}
+        choose={key => { setChosen({ ...chosen, [id]: key }); setError('') }}/> : <span className="muted">Нужно право удалять операции</span>}
     </div>)}
     <p>Расходы у оставшихся продаж не меняются.</p>
     {error && <p role="alert">{error}</p>}

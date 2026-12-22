@@ -21,7 +21,7 @@ body { margin:0; min-width:320px }
 button, select { cursor:pointer }
 button, input, select { transition:background-color .16s, box-shadow .16s, border-color .16s }
 button:disabled { cursor:wait; opacity:.6 }
-button:focus-visible, input:not([type=checkbox]):focus, input:focus-visible, select:focus { outline:3px solid #ff641d70; outline-offset:2px }
+button:focus-visible, input:not([type=checkbox]):focus, input:focus-visible { outline:3px solid #ff641d70; outline-offset:2px }
 svg { flex-shrink:0 }
 button, .control, .type, .product-name, .actions, .legend, .logo, .line, .section-top, header, .filters, .drawer-header {
   display:flex; align-items:center; gap:9px
@@ -168,8 +168,6 @@ form input:disabled { background:#f5f5f3; color:var(--muted) }
 .brand.other-market { background:#def7f3; color:#087f68 }
 .drawer-body, .insight, .type small { overflow-wrap:anywhere }
 .drawer-header button { flex:none }
-.report select { max-width:100% }
-.report { overflow:hidden }
 .report .section-top { padding:17px var(--pad) }
 .segments { display:flex; border-radius:10px; background:#f2f2f0; padding:4px; align-items:center }
 .segments button { justify-content:center; color:#676763; font-size:13px; padding:6px 14px; border-radius:7px; flex:1; white-space:nowrap }
@@ -211,14 +209,21 @@ nav em { margin-left:auto; min-width:20px; padding:1px 6px; border-radius:10px; 
 .source small, .note { display:block; margin-top:4px; font-size:12.5px; color:var(--muted); overflow-wrap:anywhere }
 .note { color:#8f5600 }
 .decision { display:flex; align-items:center; justify-content:space-between; gap:12px 20px; padding:13px 0; border-top:1px solid #ededeb }
+.decision:last-child { padding-bottom:0 }
 .decision > span { min-width:0 }
-.decision > .note { max-width:210px; margin:0; text-align:right }
-.decision .actions { margin:0; flex:none; gap:8px }
-.decision .control { min-width:0; max-width:210px }
-.sources { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--gap) }
-.sources > div { padding:14px 16px 6px; border:1px solid var(--border); border-radius:12px }
-.source-name { display:flex; align-items:center; justify-content:space-between; gap:10px }
-.source-name .pill { display:inline-flex; align-items:center; gap:6px }
+.decision .actions { flex-wrap:wrap; margin:0; flex:none; gap:8px }
+.decision .picker { width:200px }
+.decision .picker-trigger { margin:0 }
+.sources { display:grid; gap:10px }
+.source-card {
+  display:grid; grid-template-columns:minmax(74px,auto) minmax(0,1fr) repeat(2,minmax(120px,auto)) 16px; align-items:center; gap:8px 18px;
+  width:100%; padding:13px 16px; border:1px solid var(--border); border-radius:12px; background:white; text-align:left
+}
+.source-card:hover { border-color:#ff8b55; background:#fffaf7 }
+.source-card > .brand, .source-card > .pill { justify-self:start }
+.source-card .pill { display:inline-flex; align-items:center; gap:6px }
+.figure small { display:block; margin-bottom:2px; font-size:12px; color:var(--muted) }
+.figure { text-align:right; font-size:14px; font-variant-numeric:tabular-nums }
 .load { border-top:1px solid #ededeb }
 .load summary { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; padding:14px 0; color:inherit; font-size:13px }
 .load[open] summary { padding-bottom:4px }
@@ -249,7 +254,7 @@ form .segments { margin-top:20px }
 form .segments button { padding:9px }
 form label, .field { font-size:13px; color:#484845; font-weight:500; display:block; margin:17px 0 0; min-width:0 }
 form h3 { margin-bottom:0 }
-form input, form select, .picker-trigger { width:100%; color:#222220; font-size:14px; display:block; border:1px solid #dededb; border-radius:9px; padding:0 11px; height:43px; background:white; margin-top:6px; min-width:0 }
+form input, .picker-trigger { width:100%; color:#222220; font-size:14px; display:block; border:1px solid #dededb; border-radius:9px; padding:0 11px; height:43px; background:white; margin-top:6px; min-width:0 }
 .fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:14px }
 .actions { justify-content:space-between; margin-top:22px }
 fieldset .sum { margin:22px 0 10px }
@@ -349,13 +354,15 @@ form > .primary { width:100%; margin-top:16px; min-height:45px; font-size:14px }
   th:first-child { background:#fafaf9 }
   .segments button { padding:6px 11px }
   .fields { column-gap:10px }
-  form input, form select { font-size:16px; padding-inline:7px }
+  form input { font-size:16px; padding-inline:7px }
 }
 @media(max-width:730px) {
   .next, .decision { flex-direction:column; align-items:stretch }
-  .decision > .note { max-width:none; text-align:left }
   .decision .actions > * { flex:1; max-width:none }
-  .sources { grid-template-columns:minmax(0,1fr) }
+  .source-card { grid-template-columns:auto minmax(0,1fr) 16px; padding:13px 14px }
+  .source-card > .pill { justify-self:end }
+  .source-card > .arrow { grid-column:3; grid-row:1 / span 3 }
+  .source-card > .figure { grid-column:1 / 3; display:flex; justify-content:space-between; text-align:left }
   .counts { width:100%; margin:0; justify-content:space-between }
   .plan :is(th,td):is(:nth-child(2),:nth-child(3)) { display:none }
 }
@@ -374,6 +381,7 @@ form > .primary { width:100%; margin-top:16px; min-height:45px; font-size:14px }
   .slices small { font-size:11px }
   .legend { gap:12px }
   .filters .control { padding:0 6px }
+  .segments button { padding-inline:7px; font-size:12.5px }
   .product-icon { display:none }
 }
 @media(max-width:360px) {
@@ -397,6 +405,8 @@ form > .primary { width:100%; margin-top:16px; min-height:45px; font-size:14px }
   .report .moves :is(th,td):not(:first-child) { padding-left:3px }
   .day-picker, .limit { width:100% }
   .limit .segments { flex:1 }
+  .limit .filter { flex:1 1 130px }
+  .report .section-top > .segments { width:100% }
   .mobile-stock { display:block; color:var(--muted); margin-top:3px; font-size:11px }
   .ranking :is(th,td):nth-child(n+2):nth-child(-n+5),
   .inventory :is(th,td):nth-child(n+2):nth-child(-n+6),
@@ -413,7 +423,7 @@ form > .primary { width:100%; margin-top:16px; min-height:45px; font-size:14px }
   .report :is(th,td) { padding-inline:4px; font-size:11px }
   .report .type { gap:3px }
   .mobile-stock { font-size:10px }
-  .support button { font-size:11px }
+  .support button { font-size:0; gap:0; padding:5px 8px }
 }
 
 /* Семь разделов не помещаются рядом с логотипом: меню уходит на вторую строку. */
@@ -431,5 +441,5 @@ form > .primary { width:100%; margin-top:16px; min-height:45px; font-size:14px }
 @media(max-width:360px) {
   aside { padding-inline:10px }
   aside nav button { padding-inline:0; font-size:10.5px }
-  .segments button { padding-inline:5px; font-size:12px }
+  .segments button { padding-inline:4px; font-size:11.5px }
 }

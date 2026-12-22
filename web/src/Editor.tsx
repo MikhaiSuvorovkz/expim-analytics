@@ -2,17 +2,13 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowDownLeft, ArrowUpRight, Plus, Trash2 } from 'lucide-react'
 import { validDate, type Affected, type Correction, type Input, type Overview, type Receipt, type Sold } from '../../shared/contracts'
 import { api, failure } from './api'
-import { date, money } from './common'
+import { date, money, Segments } from './common'
 import type { Props, Saving } from './Drawer'
-import { CatalogForm } from './CatalogForm'
 import { correct, Linked, linkedTo } from './Linked'
-import { Picker } from './Picker'
+import { CatalogPicker } from './Picker'
 
-export type Step = { catalog: 'products' } | { catalog: 'expense-types'; row: number }
-type EditorProps = Pick<Props, 'data'|'can'|'saved'|'bounds'|'initialDate'|'productId'|'created'> & Saving & {
+type EditorProps = Omit<Props, 'panel'|'close'|'back'> & Saving & {
   operation?: Receipt | Sold // исправляем существующую запись
-  step?: Step
-  setStep: (next?: Step) => void
 }
 type CostRow = { key: number; typeId: number; amount: string }
 const emptyRow = (key: number): CostRow => ({ key, typeId: 0, amount: '' })
@@ -52,18 +48,17 @@ function Stock({ day, productId, quantity, returned }: { day: string; productId:
   </div>
 }
 
-export function Editor({ data, can, operation, saved, busy, setBusy, bounds, initialDate, productId: initial, created, step, setStep }: EditorProps) {
+export function Editor({ operation, saved, busy, setBusy, bounds, initialDate, productId: initial, ...view }: EditorProps) {
+  const { data, can } = view
   const [kind, setKind] = useState<'receipt' | 'sale'>(operation?.kind ?? 'receipt')
   const [error, setError] = useState('')
   const [linked, setLinked] = useState<{ change: Correction; affected: Affected[] }>()
   const [day, setDay] = useState(operation?.date ?? initialDate ?? bounds.to)
   const [qty, setQty] = useState(String(operation?.quantity ?? 1))
   const [price, setPrice] = useState(operation ? rubles(operation.price) : '')
-  const [products, setProducts] = useState(() => data.products.map(({ id, name }) => ({ id, name })))
   const [productId, setProduct] = useState(operation?.productId ?? initial ?? 0)
   const [marketplace, setMarket] = useState(operation?.kind === 'sale' ? operation.marketplace
     : data.channels.length < data.markets.length ? data.channels[0]?.marketplace : data.markets[0])
-  const [types, setTypes] = useState(data.expenseTypes)
   const [rows, setRows] = useState(() => operation?.kind === 'sale' && operation.items.length
     ? operation.items.map((i, key): CostRow => ({ key, typeId: i.typeId, amount: rubles(i.amount) })) : [emptyRow(0)])
   const nextKey = useRef(rows.length)
@@ -75,28 +70,14 @@ export function Editor({ data, can, operation, saved, busy, setBusy, bounds, ini
     setRows(list => list.map(row => row.key === key ? { ...row, ...fields } : row))
     setError('')
   }
-  if (step) return <CatalogForm catalog={step.catalog} busy={busy} setBusy={setBusy}
-    onCreated={({ id, name }) => {
-      if (!id) return
-      if (step.catalog === 'products') {
-        setProducts(list => [...list, { id, name }])
-        setProduct(id)
-      } else {
-        setTypes(list => [...list, { id, name }])
-        edit(step.row, { typeId: id })
-      }
-      created(step.catalog, { id, name }, true)
-      setError('')
-      setStep()
-    }}/>
-
-  if (linked && operation) return <Linked data={data} can={can} before={operation} {...linked} busy={busy} setBusy={setBusy}
+  if (linked && operation) return <Linked {...view} before={operation} {...linked} busy={busy} setBusy={setBusy}
     cancel={() => setLinked(undefined)} done={() => saved(linked.change.after!, true)}/>
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (busy) return
     if (!productId) return setError('Выберите товар или создайте новый.')
+    if (sale && !marketplace) return setError('Выберите площадку или добавьте новую.')
     if (!price) return setError('Укажите цену за единицу товара.')
     if (!Number.isSafeInteger(total)) return setError('Проверьте цену и количество. Укажите не больше двух знаков после запятой.')
     const items = rows.filter(r => r.typeId || r.amount).map(r => ({ typeId: r.typeId, amount: kopecks(r.amount) }))
@@ -119,21 +100,15 @@ export function Editor({ data, can, operation, saved, busy, setBusy, bounds, ini
     } finally { setBusy(false) }
   }
 
-  const newProduct = can('catalog.create') ? () => setStep({ catalog: 'products' }) : undefined
   return <form className="operation-form" onSubmit={submit} onChange={() => setError('')} data-guard>
     <fieldset disabled={busy}>
-      {!operation && <div className="segments">
-        <button type="button" aria-pressed={!sale} onClick={() => { setKind('receipt'); setError('') }}>
-          <ArrowDownLeft size={17}/>Поступление</button>
-        <button type="button" aria-pressed={sale} onClick={() => { setKind('sale'); setError('') }}>
-          <ArrowUpRight size={17}/>Продажа</button>
-      </div>}
+      {!operation && <Segments labels={[<><ArrowDownLeft size={17}/>Поступление</>, <><ArrowUpRight size={17}/>Продажа</>]}
+        value={sale ? 1 : 0} change={i => { setKind(i ? 'sale' : 'receipt'); setError('') }}/>}
       <div className="fields">
         <label>Дата<input name="date" type="date" min="1000-01-01" max="9999-12-31" required value={day}
           onChange={e => setDay(e.target.value)}/></label>
         <div className="field">Товар
-          <Picker label="Товар" options={products} value={productId} placeholder="Выберите товар"
-            choose={id => { setProduct(id); setError('') }} create={newProduct} action="Создать товар"/>
+          <CatalogPicker catalog="products" view={view} value={productId} choose={id => { setProduct(id); setError('') }}/>
         </div>
         <label>Количество, шт.<input name="quantity" type="number" min={1} max={2147483647} step={1} required value={qty}
           onFocus={e => e.target.select()} onChange={e => setQty(e.target.value)}/></label>
@@ -143,16 +118,13 @@ export function Editor({ data, can, operation, saved, busy, setBusy, bounds, ini
       {sale && <>
         <Stock day={day} productId={productId} quantity={Number(qty)}
           returned={operation?.kind === 'sale' && operation.productId === productId && operation.date <= day ? operation.quantity : 0}/>
-        <label>Площадка<select name="marketplace" required value={marketplace} onChange={e => setMarket(e.target.value)}>
-          {data.markets.map(m => <option key={m}>{m}</option>)}
-        </select></label>
+        <div className="field">Площадка<CatalogPicker catalog="marketplaces" view={view} value={marketplace} choose={name => { setMarket(name); setError('') }}/></div>
         <section className="costs">
           <h3>Расходы на всю продажу <span>{money(costs)}</span></h3>
           {!!rows.length && <div className="cost-grid cost-heading"><span>Вид расхода</span><span>Сумма, ₽</span></div>}
           {rows.map((row, index) => <div className="cost-grid cost-row" key={row.key} data-row={row.key}>
-            <Picker label={'Вид расхода ' + (index + 1)} options={types} value={row.typeId} used={rows.map(r => r.typeId)}
-              placeholder="Выберите вид" choose={typeId => edit(row.key, { typeId })}
-              create={can('catalog.create') ? () => setStep({ catalog: 'expense-types', row: row.key }) : undefined} action="Новый вид расхода"/>
+            <CatalogPicker catalog="expense-types" view={view} label={'Вид расхода ' + (index + 1)} value={row.typeId}
+              used={rows.map(r => r.typeId)} choose={typeId => edit(row.key, { typeId })}/>
             <Amount name="expense" label={'Сумма расхода ' + (index + 1)} value={row.amount} change={amount => edit(row.key, { amount })}/>
             <button type="button" className="icon-button remove" aria-label={'Удалить расход ' + (index + 1)}
               onClick={() => { setRows(rows.filter(r => r !== row)); setError('') }}><Trash2 size={17}/></button>
