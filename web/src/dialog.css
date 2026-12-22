@@ -19,11 +19,21 @@ dialog[open] { animation:appear .16s ease-out }
 }
 .leave span { margin-right:auto }
 .operation-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:14px 0 9px }
-.operation-heading h3 { margin:0; min-width:0 }
+.operation-heading h3 { margin:0 auto 0 0; min-width:0 }
 .operation-heading .control { flex:none; min-height:36px }
+.operation-heading .remove { padding:0 11px }
+.operation-heading .remove:hover { color:var(--red); border-color:#e7a5ad }
+.operation-heading .remove:hover svg { color:inherit }
+.danger { background:var(--red); color:white }
+.danger:hover { background:#a32c3c }
+.wide { width:100%; min-height:45px; margin-top:12px; font-size:14px }
+.linked-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,260px); align-items:center; gap:8px 16px; padding:12px 0; border-bottom:1px solid #ededeb }
+.linked-row small { display:block; margin-top:3px; font-size:12px; color:var(--muted); overflow-wrap:anywhere }
+.linked-row select { width:100%; height:43px; padding:0 11px; border:1px solid #dededb; border-radius:9px; background:white; font-size:14px }
+.linked-row .deleting { color:var(--red); border-color:#e7a5ad }
 .change { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:3px 12px; padding:11px 0; border-bottom:1px solid #ededeb; font-size:13px }
 .change time { color:var(--muted) }
-.change > span { grid-column:1 / -1; color:#52524e; overflow-wrap:anywhere }
+.change > span { grid-column:1 / -1; font-size:13px; color:#52524e; overflow-wrap:anywhere }
 .change s { color:var(--muted) }
 .drawer-body .entry b { flex-shrink:0; max-width:45% }
 .drawer-body .entry .brand { max-width:100%; text-overflow:ellipsis; overflow:hidden }
@@ -72,6 +82,8 @@ dialog[open] { animation:appear .16s ease-out }
   .drawer-header { padding:16px 16px 11px }
   .drawer-header h2 { font-size:21px }
   .drawer-body { padding:2px 16px 26px }
+  .linked-row { grid-template-columns:minmax(0,1fr) }
+  .linked-row select { font-size:16px }
   .leave { padding-inline:16px }
   .leave span { width:100% }
   .operation-form .fields { grid-template-columns:repeat(2,minmax(0,1fr)) }

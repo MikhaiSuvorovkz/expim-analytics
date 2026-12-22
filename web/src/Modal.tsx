@@ -38,7 +38,8 @@ export function Modal({ title, busy = false, close, back, nested, ref, children 
     onCancel={e => { e.preventDefault(); if (!busy) (goBack ?? (() => leave(close)))() }}
     onPointerDown={e => { pressed.current = e.target === e.currentTarget && outside(e) }}
     onClick={e => { if (pressed.current && e.target === e.currentTarget && outside(e)) leave(close); pressed.current = false }}
-    onChange={e => { if ((e.target as Element).closest('form[data-guard]')) dirty.current = true }}>
+    onChange={e => { if ((e.target as Element).closest('form[data-guard]')) dirty.current = true }}
+    onClickCapture={e => { if ((e.target as Element).closest('form[data-guard] :is(.picker-options, .remove)')) dirty.current = true }}>
     <div className="drawer-header">
       {goBack && <button className="icon-button" aria-label="Назад" disabled={busy} onClick={goBack}><ArrowLeft size={20}/></button>}
       <h2 id="drawer-title" tabIndex={-1}>{title}</h2>

@@ -8,7 +8,7 @@ export const names = {
   cost: 'Себестоимость',
 }
 export type Metric = keyof typeof names
-export type Panel = 'new' | 'help' | 'dates' | 'markets' | { expenseType: ExpenseType } | Catalog | Metric | Product | Channel | Operation | { edit: Operation }
+export type Panel = 'new' | 'changes' | 'help' | 'dates' | 'markets' | { expenseType: ExpenseType } | Catalog | Metric | Product | Channel | Operation | { edit: Operation } | { remove: Operation }
 export type View = { data: Overview; open: (panel: Panel) => void; can: (permission: Permission) => boolean }
 export function Logo() {
   return <div className="logo"><img alt="EXPIM" src="/expim.png"/></div>

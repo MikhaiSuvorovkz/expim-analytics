@@ -133,6 +133,7 @@ function App({ user, reload, leave }: { user: User; reload: () => void; leave: (
           setNotice(catalog === 'products' ? 'Товар добавлен' : 'Площадка добавлена')
           update(next)
         }}
+        removed={() => { setNotice('Операция удалена'); update({ ...filters }); refresh(n => n + 1) }}
         saved={(entry, corrected) => {
           setProductId(entry.productId)
           setLastDate(entry.date)

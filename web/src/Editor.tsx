@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowDownLeft, ArrowUpRight, Plus, Trash2 } from 'lucide-react'
-import { validDate, type Input, type Operation, type Overview } from '../../shared/contracts'
+import { validDate, type Affected, type Correction, type Input, type Operation, type Overview } from '../../shared/contracts'
 import { api, failure } from './api'
 import { date, money } from './common'
 import type { Props, Saving } from './Drawer'
 import { CatalogForm } from './CatalogForm'
+import { correct, Linked, linkedTo } from './Linked'
 import { Picker } from './Picker'
 
 export type Step = { catalog: 'products' } | { catalog: 'expense-types'; row: number }
@@ -54,6 +55,7 @@ function Stock({ day, productId, quantity, returned }: { day: string; productId:
 export function Editor({ data, can, operation, saved, busy, setBusy, bounds, initialDate, productId: initial, created, step, setStep }: EditorProps) {
   const [kind, setKind] = useState<Input['kind']>(operation?.kind ?? 'receipt')
   const [error, setError] = useState('')
+  const [linked, setLinked] = useState<{ change: Correction; affected: Affected[] }>()
   const [day, setDay] = useState(operation?.date ?? initialDate ?? bounds.to)
   const [qty, setQty] = useState(String(operation?.quantity ?? 1))
   const [price, setPrice] = useState(operation ? rubles(operation.price) : '')
@@ -88,6 +90,9 @@ export function Editor({ data, can, operation, saved, busy, setBusy, bounds, ini
       setStep()
     }}/>
 
+  if (linked && operation) return <Linked data={data} can={can} before={operation} {...linked} busy={busy} setBusy={setBusy}
+    cancel={() => setLinked(undefined)} done={() => saved(linked.change.after!, true)}/>
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (busy) return
@@ -100,14 +105,17 @@ export function Editor({ data, can, operation, saved, busy, setBusy, bounds, ini
     }
     const common = { productId, quantity: Number(qty), price: kopecks(price), date: day }
     const entry: Input = kind === 'receipt' ? { ...common, kind } : { ...common, kind, marketplace, items }
+    const change = operation && { kind: operation.kind, id: operation.id, after: entry }
     setBusy(true)
     setError('')
     try {
-      await api('/api/operations' + (operation ? '/' + operation.kind + '/' + operation.id : ''),
-        { method: operation ? 'PUT' : 'POST', body: entry })
-      saved(entry, !!operation)
+      if (change) await correct([change])
+      else await api('/api/operations', { method: 'POST', body: entry })
+      saved(entry, !!change)
     } catch (err) {
-      setError(failure(err, 'Нет ответа сервера. Проверьте журнал перед повторной отправкой.'))
+      const affected = linkedTo(err)
+      if (change && affected) setLinked({ change, affected })
+      else setError(failure(err, 'Нет ответа сервера. Проверьте журнал перед повторной отправкой.'))
     } finally { setBusy(false) }
   }
 

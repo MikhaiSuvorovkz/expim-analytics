@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Catalog } from '../../shared/contracts'
-import { ArrowDownLeft, ArrowUpRight, Plus } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, History, Plus } from 'lucide-react'
 import { Arrow, Brand, Empty, ProductName, Segments, date, margin, money, productOf, type View } from './common'
 
 function Totals({ data: { totals: t } }: Pick<View, 'data'>) {
@@ -69,10 +69,11 @@ export function Operations({ data, open, revision }: View & { revision: number }
   return <section className="card report">
     <div className="section-top">
       <Segments labels={['Все', 'Поступления', 'Продажи']} value={type} change={setType}/>
-      <select className="control" value={id} aria-label="Товар" onChange={e => setId(Number(e.target.value))}>
+      <div className="limit"><select className="control" value={id} aria-label="Товар" onChange={e => setId(Number(e.target.value))}>
         <option value={0}>Все товары</option>
         {data.products.map(p => <option value={p.id} key={p.id}>{p.name}</option>)}
       </select>
+      <button className="control" onClick={() => open('changes')}><History size={16}/>Журнал изменений</button></div>
     </div>
     <div className="scroll"><table className="journal">
       <thead><tr><th>Тип операции</th><th>Дата</th><th>Товар</th><th>Площадка</th><th>Кол-во</th><th>Цена за шт.</th><th>Сумма</th><th>Расходы</th><th>Прибыль</th><th/></tr></thead>

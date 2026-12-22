@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Catalog, Filters, Input, Market } from '../../shared/contracts'
+import type { Catalog, Filters, Input, Market, Operation } from '../../shared/contracts'
 import { MarketFilter } from './MarketFilter'
 import { Editor, type Step } from './Editor'
+import { ChangeLog } from './History'
+import { Remove } from './Linked'
 import { CatalogForm } from './CatalogForm'
 import { Modal } from './Modal'
 import { date, names, range, type Panel, type View } from './common'
@@ -16,10 +18,12 @@ export type Props = View & {
   applyMarkets: (markets?: Market[]) => void
   created: (catalog: Catalog, record: { id?: number; name: string }, nested?: boolean) => void
   saved: (line: Input, corrected: boolean) => void
+  removed: () => void
   panel: Panel
   close: () => void
   back?: () => void
 }
+const label = ({ kind, id }: Operation) => (kind === 'sale' ? 'продажа' : 'поступление') + ' №' + id
 function title(panel: Panel) {
   if (typeof panel === 'string') {
     if (panel === 'new') return 'Новая операция'
@@ -27,12 +31,14 @@ function title(panel: Panel) {
     if (panel === 'marketplaces') return 'Новая площадка'
     if (panel === 'expense-types') return 'Новый вид расхода'
     if (panel === 'markets') return 'Выбор площадок'
+    if (panel === 'changes') return 'Журнал изменений'
     if (panel === 'help') return 'Как считаем'
     if (panel === 'dates') return 'Период отчёта'
     return names[panel]
   }
   if ('expenseType' in panel) return panel.expenseType.name
-  if ('edit' in panel) return 'Исправление · ' + (panel.edit.kind === 'sale' ? 'продажа' : 'поступление') + ' №' + panel.edit.id
+  if ('edit' in panel) return 'Исправление · ' + label(panel.edit)
+  if ('remove' in panel) return 'Удаление · ' + label(panel.remove)
   if ('kind' in panel) return (panel.kind === 'sale' ? 'Продажа' : 'Поступление') + ' №' + panel.id
   return 'name' in panel ? panel.name : panel.marketplace
 }
@@ -79,6 +85,8 @@ export function Drawer(props: Props) {
         panel === 'products' || panel === 'marketplaces' || panel === 'expense-types' ?
           <CatalogForm catalog={panel} onCreated={record => props.created(panel, record)} busy={busy} setBusy={setBusy}/> :
         panel === 'markets' ? <MarketFilter markets={props.data.markets} selected={props.selected} apply={props.applyMarkets}/> :
+        panel === 'changes' ? <ChangeLog data={props.data}/> :
+        typeof panel === 'object' && 'remove' in panel ? <Remove {...props} line={panel.remove} busy={busy} setBusy={setBusy}/> :
         panel === 'dates' ? <Period {...props}/> :
         panel === 'help' ? <>
           <h3>Прибыль</h3><p>Из выручки вычитаем себестоимость по FIFO и все указанные расходы. Каждый расход учитываем один раз за всю продажу.</p>
