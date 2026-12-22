@@ -19,7 +19,7 @@ export function warehouse(journal: Journal, on: string, from = ''): Warehouse {
   }
   const items = new Map(journal.products.map(({ id, name }) => [id, {
     id, name, stock: 0, value: 0, opening: 0, received: 0, shipped: 0, returned: 0,
-    totalIn: 0, totalOut: 0, recent: 0, first: '', since: '', lastSale: '',
+    totalIn: 0, totalOut: 0, recent: 0, first: '', since: '', lastSale: '', lastPrice: null as number | null,
   }]))
   const running = new Map(journal.products.map(({ id }) => [id, { stock: 0, value: 0 }]))
   const days: StockDay[] = []
@@ -49,6 +49,7 @@ export function warehouse(journal: Journal, on: string, from = ''): Warehouse {
     if (receipt) {
       item.totalIn += move.quantity
       item.first ||= move.date
+      item.lastPrice = move.price
     } else {
       item.totalOut -= sign * move.quantity
       if (daysBetween(move.date, on) < window) item.recent -= sign * move.quantity
@@ -78,7 +79,7 @@ export function warehouse(journal: Journal, on: string, from = ''): Warehouse {
       age: oldest ? daysBetween(oldest, on) : null,
       idle: item.stock ? daysBetween(active, on) : null,
       sold: item.totalIn ? item.totalOut / item.totalIn : null,
-      perDay, cover: perDay ? item.stock / perDay : null,
+      perDay, cover: perDay ? item.stock / perDay : null, lastPrice: item.lastPrice,
     }
   })
   return { on, totals, days, moves, items: rows }

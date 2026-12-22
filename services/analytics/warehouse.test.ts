@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { warehouse } from './warehouse'
 import { overview } from './overview'
+import { plan } from '../../shared/plan'
 import type { Journal } from '../../shared/contracts'
 
 const receipt = (id: number, productId: number, date: string, quantity: number, price: number) =>
@@ -58,4 +59,15 @@ it('restocks a good return and leaves a defective one out of the movements', () 
   expect(report.moves.map(m => [m.kind, m.balance, m.balanceValue])).toEqual([['return', 4, 240000]])
   expect(report.items[1]).toMatchObject({ sold: 0.2, lastSale: '2026-12-07' })
   expect(report.items[1].perDay).toBeCloseTo(1 / 19)
+})
+
+it('plans the next order from the sales pace, delivery time and last purchase price', () => {
+  const { items } = warehouse(journal, '2026-12-22')
+  // Товар А: 3 продажи за 22 дня, остаток 1 шт. на 7 дней. Товар Б: 2 за 19 дней, 3 шт. на 28 дней.
+  const [a, b, ...rest] = plan(items, '2026-12-22', 14, 30)
+  expect(a).toMatchObject({ by: '2026-12-22', late: true, quantity: 5, total: 500000 })
+  expect(b).toMatchObject({ by: '2027-01-05', late: false, quantity: 4, total: 240000 })
+  expect(rest).toEqual([])
+  // Срок поставки 7 дней: заказать нужно сегодня, но перерыва в продажах ещё не будет.
+  expect(plan(items, '2026-12-22', 7, 30)[0]).toMatchObject({ by: '2026-12-22', late: false })
 })

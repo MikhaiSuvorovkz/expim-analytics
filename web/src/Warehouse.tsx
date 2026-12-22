@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, ArrowDownLeft, Boxes, ChevronLeft, ChevronRight, Hourglass, PackageCheck, TrendingDown } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { validDate, type StockDay, type StockItem, type Warehouse as Stock } from '../../shared/contracts'
+import { shift } from '../../shared/plan'
 import { api, failure } from './api'
 import { Arrow, Brand, Empty, ProductName, Segments, date, kinds, money, percent, plural, productOf, short, type View } from './common'
+import { Plan } from './Plan'
 import { icons } from './Tables'
 
 type Props = View & {
@@ -120,9 +122,6 @@ function DayPicker({ on, current, setDay }: Pick<Props, 'on' | 'current' | 'setD
   </div>
 }
 
-function shift(day: string, by: number) {
-  return new Date(Date.parse(day) + by * 86400000).toISOString().slice(0, 10)
-}
 export function Warehouse(props: Props) {
   const { data, open, on, from, current, revision, setDay } = props
   const [stock, setStock] = useState<Stock>()
@@ -193,6 +192,7 @@ export function Warehouse(props: Props) {
       </table></div>
       <div className="table-note">Склад общий для всех площадок. «Продано» — доля от всего поступившего. «Хватит на» считаем по средним продажам за последние 30 дней.</div>
     </section>
+    <Plan items={items} on={on} pick={pick}/>
     <section className="card report" ref={log}>
       <div className="section-top"><h2>Движения товара</h2>
         <div className="limit"><Segments labels={['Все', 'Поступления', 'Отгрузки', 'Возвраты']} value={type} change={setType}/>

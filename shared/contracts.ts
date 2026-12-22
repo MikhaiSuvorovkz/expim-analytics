@@ -81,6 +81,7 @@ export type StockItem = {
   sold: number | null // доля проданного от всего поступившего
   perDay: number // средние продажи в день за последние 30 дней
   cover: number | null // на сколько дней хватит остатка
+  lastPrice: number | null // цена последней закупки
 }
 export type Warehouse = {
   on: string
