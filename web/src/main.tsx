@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { useEffect, useState } from 'react'
-import { ArrowLeftRight, CalendarDays, CheckCircle2, ChevronDown, CircleHelp,
+import { ArrowLeftRight, CalendarDays, CheckCircle2, ChevronDown, CircleHelp, CloudDownload,
   LayoutDashboard, LogOut, Package, Plus, RefreshCw, Store, UsersRound, Warehouse as WarehouseIcon } from 'lucide-react'
 import { cn } from './lib/utils'
 import type { Filters, Overview, Permission, User } from '../../shared/contracts'
@@ -9,13 +9,14 @@ import { Logo, pages, range, type Page, type Panel } from './common'
 import { Dashboard } from './Dashboard'
 import { Operations, Report } from './Tables'
 import { Drawer } from './Drawer'
+import { Imports } from './Imports'
 import { Login } from './Login'
 import { Users } from './Users'
 import { Warehouse } from './Warehouse'
 import './styles.css'
 import './dialog.css'
 
-const icons = [LayoutDashboard, Package, WarehouseIcon, Store, ArrowLeftRight, UsersRound]
+const icons = [LayoutDashboard, Package, WarehouseIcon, Store, ArrowLeftRight, CloudDownload, UsersRound]
 const today = () => new Date().toLocaleDateString('sv-SE')
 
 function App({ user, reload, leave }: { user: User; reload: () => void; leave: () => void }) {
@@ -80,7 +81,8 @@ function App({ user, reload, leave }: { user: User; reload: () => void; leave: (
           const Icon = icons[i]
           if (name === 'Пользователи' && !can('users.manage')) return null
           return <button key={name} aria-current={section === name ? 'page' : undefined}
-            onClick={() => go(name)}><Icon size={19}/>{name}</button>
+            onClick={() => go(name)}><Icon size={19}/>{name}
+            {name === 'Загрузка' && data && data.pending > 0 && <em aria-label={'Ждут решения: ' + data.pending}>{data.pending}</em>}</button>
         })}
       </nav>
       <div className="support">
@@ -95,7 +97,7 @@ function App({ user, reload, leave }: { user: User; reload: () => void; leave: (
     <main>
       <header>
         <h1>{section}</h1>
-        {section !== 'Пользователи' && <>
+        {section !== 'Пользователи' && section !== 'Загрузка' && <>
         <div className="filters">
           <button className={cn('control', (filters.from || filters.to) && 'selected')} disabled={!data}
             onClick={() => open('dates')}><CalendarDays size={17}/>{range(bounds.from, bounds.to)}<ChevronDown size={15}/></button>
@@ -114,12 +116,13 @@ function App({ user, reload, leave }: { user: User; reload: () => void; leave: (
         <button className="link" onClick={() => refresh(n => n + 1)}>Повторить</button></div> :
         !view ? <div className="empty">Загружаем отчёт…</div> :
         <div className={cn('page', loading && 'loading')} aria-busy={loading}>
-          {section === 'Дашборд' && <Dashboard {...view}/>}
+          {section === 'Дашборд' && <Dashboard {...view} review={() => go('Загрузка')}/>}
           {section === 'Товары' && <Report {...view} catalog="products"/>}
           {warehouse && <Warehouse {...view} on={on} from={filters.from} current={current} revision={revision}
             setDay={showDay}/>}
           {section === 'Площадки' && <Report {...view} catalog="marketplaces"/>}
           {section === 'Операции' && <Operations {...view} revision={revision}/>}
+          {section === 'Загрузка' && <Imports {...view} revision={revision} changed={message => { setNotice(message); refresh(n => n + 1) }}/>}
         </div>}
       {view && stack.length > 0 && <Drawer {...view} bounds={bounds} productId={productId}
         initialDate={lastDate}

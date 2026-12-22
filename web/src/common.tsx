@@ -1,7 +1,7 @@
 import { ChevronRight, Package } from 'lucide-react'
 import type { Catalog, Channel, ExpenseType, Input, Market, Metrics, Operation, Overview, Permission, Product, Sold } from '../../shared/contracts'
 
-export const pages = ['Дашборд', 'Товары', 'Склад', 'Площадки', 'Операции', 'Пользователи'] as const
+export const pages = ['Дашборд', 'Товары', 'Склад', 'Площадки', 'Операции', 'Загрузка', 'Пользователи'] as const
 export type Page = typeof pages[number]
 export const names = {
   profit: 'Прибыль', revenue: 'Выручка', expenses: 'Расходы', value: 'Стоимость остатков',

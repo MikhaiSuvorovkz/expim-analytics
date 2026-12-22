@@ -71,6 +71,7 @@ function SaleDetail({ sale: s, data, open, can }: View & { sale: Sold }) {
     <h3>Прибыль</h3>
     <Row label={money(s.revenue) + ' − ' + money(s.cost) + ' − ' + money(s.expenses)} total>{money(s.profit)}</Row>
     <Row label="Маржинальность">{percent(s.profit,s.revenue)}</Row>
+    {s.externalId && <Row label={'Номер на ' + s.marketplace}>{s.externalId}</Row>}
     {returns.length > 0 && <>
       <h3>Возвраты</h3>
       {returns.map(r => <button className="entry" key={r.id} onClick={() => open(r)}>
@@ -117,6 +118,7 @@ function ReturnDetail({ line: r, data, open, can }: View & { line: Returned }) {
     {r.items.map(i => <Row key={i.typeId} label={data.expenseTypes.find(t => t.id === i.typeId)?.name + (i.amount < 0 ? ' · вернули' : '')}>{money(i.amount)}</Row>)}
     <h3>Влияние на прибыль</h3>
     <Row label={money(r.revenue) + (r.cost ? ' + ' + money(-r.cost) : '') + (r.expenses ? (r.expenses < 0 ? ' + ' : ' − ') + money(Math.abs(r.expenses)) : '')} total>{money(r.profit)}</Row>
+    {r.externalId && <Row label={'Номер на ' + r.marketplace}>{r.externalId.split(':')[0]}</Row>}
     <History kind={r.kind} id={r.id} data={data}/>
   </>
 }

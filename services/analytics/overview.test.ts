@@ -25,6 +25,7 @@ const journal: Journal = {
       revenue: 240000, expenses: 44000, items: costs(24000, 12000, 8000) },
   ],
   returns: [],
+  pending: 0,
 }
 // Возврат по первой продаже: площадка вернула 150 ₽ комиссии и взяла 80 ₽ за обратную доставку.
 function back(fields: Partial<Journal['returns'][number]> = {}): Journal['returns'][number] {

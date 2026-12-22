@@ -1,0 +1,120 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { Change, ImportReport, Imports, Input } from '../../shared/contracts'
+import { fifo, profitOf } from '../../shared/fifo'
+import { ozon } from './adapters'
+import { sandbox } from './sandbox'
+import { snapshot } from './store'
+import { start, type TestApp } from './testing'
+
+it('refuses an incomplete report instead of importing a part of it', async () => {
+  const full = sandbox(1)
+  const broken = async (method: string, params: Record<string, number>) =>
+    params.page > 1 ? { total: 3, accruals: [] } : full(method, params)
+  await expect(ozon.load(broken)).rejects.toThrow('не все операции')
+  expect(await ozon.load(full)).toHaveLength(3)
+})
+
+// Тесты идут по порядку и продолжают одну и ту же историю загрузок.
+describe.skipIf(!process.env.PGHOST)('marketplace import', () => {
+  let test: TestApp
+  beforeAll(async () => { test = await start() }, 20000)
+  afterAll(() => test?.stop())
+  const url = '/api/operations/imports'
+  const load = async () => (await test.call('manager', 'POST', url)).body as ImportReport
+  const state = async () => (await test.call('manager', 'GET', url)).body as Imports
+  const counts = ({ added, changed, repeated }: ImportReport) => [added, changed, repeated]
+  const waiting = async () => (await state()).waiting.map(w => [w.externalId, w.status])
+  const saleOf = async (externalId: string) => (await test.journal()).sales.find(s => s.externalId === externalId)!
+
+  it('adds new sales once and holds back an unknown article', async () => {
+    expect((await test.call(undefined, 'POST', url)).status).toBe(401)
+    const report = await load()
+    expect(counts(report)).toEqual([3, 0, 0])
+    expect(report.profit).toEqual({ before: 161000, after: 161000 + 42000 + 30000 })
+    expect(await waiting()).toEqual([['d42.r2b7e9', 'sku']])
+    expect((await test.journal()).pending).toBe(1)
+    expect(await saleOf('d41.r8f3c1')).toMatchObject({ productId: 1, marketplace: 'WB', price: 150000, expenses: 20000 })
+  })
+
+  it('links the article to a product and accounts for the waiting sale', async () => {
+    const link = { marketplace: 'WB', sku: '218847301', productId: 2 }
+    expect((await test.call('manager', 'POST', url + '/listings', link)).status).toBe(200)
+    expect((await test.call('manager', 'POST', url + '/listings', link)).status).toBe(409)
+    // У товара Б теперь разные артикулы на Ozon и WB, а склад общий.
+    expect(await saleOf('d42.r2b7e9')).toMatchObject({ productId: 2, revenue: 125000, expenses: 18500 })
+    expect(await waiting()).toEqual([])
+    const { sources } = await state()
+    expect(sources.map(s => s.ours)).toEqual(sources.map(s => s.theirs))
+  })
+
+  it('recalculates a sale changed by the marketplace and skips repeated operations', async () => {
+    const report = await load()
+    expect(counts(report)).toEqual([2, 1, 2])
+    const changed = report.lines.find(l => l.externalId === 'd41.r8f3c1')!
+    expect([changed.before, changed.after].map(x => (x as Extract<Input, { kind: 'sale' }>).items[0].amount)).toEqual([15000, 22500])
+    const all = await test.journal()
+    expect(all.sales.filter(s => s.externalId)).toHaveLength(4)
+    expect(all.returns).toMatchObject([{ saleId: (await saleOf('0137-4410-1')).id, good: true, revenue: -120000, expenses: -4000 }])
+    expect(report.profit.after - report.profit.before).toBe(-7500 + 42000 + (-120000 + 60000 + 4000))
+    // Прежняя версия ответа площадки сохраняется.
+    expect((await test.db.query("SELECT version FROM source_events WHERE external_id = 'd41.r8f3c1' ORDER BY version")).rows)
+      .toEqual([{ version: 1 }, { version: 2 }])
+    const [last] = (await test.call('admin', 'GET', '/api/operations/sale/' + changed.operationId + '/history')).body as Change[]
+    expect(last).toMatchObject({ source: 'WB', user: 'Менеджер' })
+  })
+
+  it('imports the rest when one sale lacks stock and retries it after a receipt', async () => {
+    const report = await load()
+    expect(counts(report)).toEqual([2, 0, 5])
+    expect((await test.journal()).returns.at(-1)).toMatchObject({ good: false, marketplace: 'WB', revenue: -150000, expenses: -15500 })
+    expect(await waiting()).toEqual([['0142-3056-1', 'stock']])
+    expect((await state()).sources[0]).toMatchObject({ theirs: { count: 4 }, ours: { count: 3 } })
+
+    await test.call('manager', 'POST', '/api/operations', { kind: 'receipt', date: '2026-12-12', productId: 1, quantity: 5, price: 90000 })
+    expect(counts(await load())).toEqual([0, 0, 7])
+    expect(await waiting()).toEqual([])
+    const before = await test.journal()
+    const again = await load()
+    expect([counts(again), again.lines, again.profit.after]).toEqual([[0, 0, 7], [], again.profit.before])
+    expect(await test.journal()).toEqual(before)
+  })
+
+  it('asks before overwriting an operation corrected by hand', async () => {
+    const edited = await saleOf('d41.r8f3c1')
+    const after = { ...snapshot(edited), price: 140000 } as Input
+    await test.correct('admin', { kind: 'sale', id: edited.id, after })
+    // Площадка прислала ещё одну версию.
+    const stale = () => test.db.query("UPDATE source_operations SET digest = 'old' WHERE external_id = 'd41.r8f3c1'")
+    await stale()
+    await load()
+    expect(await waiting()).toEqual([['d41.r8f3c1', 'manual']])
+    expect((await saleOf('d41.r8f3c1')).price).toBe(140000)
+    const choose = (accept: boolean) => test.call('admin', 'POST', url + '/resolve', { marketplace: 'WB', externalId: 'd41.r8f3c1', accept })
+    expect((await test.call('manager', 'POST', url + '/resolve', {})).status).toBe(403)
+    await choose(false)
+    expect([await waiting(), (await saleOf('d41.r8f3c1')).price]).toEqual([[], 140000])
+    await stale()
+    await load()
+    await choose(true)
+    expect([await waiting(), (await saleOf('d41.r8f3c1')).price]).toEqual([[], 150000])
+  })
+
+  it('removes only imported operations on reset', async () => {
+    expect((await test.call('manager', 'POST', url + '/reset')).status).toBe(403)
+    expect((await test.call('admin', 'POST', url + '/reset')).status).toBe(200)
+    const all = await test.journal()
+    expect([all.sales.map(s => s.id), all.returns, all.receipts.length, all.pending]).toEqual([[1, 2, 3], [], 4, 0])
+    expect([profitOf(all), fifo(all).queues.get(1)!.stock]).toEqual([161000, 6])
+    expect(counts(await load())).toEqual([3, 0, 0])
+  })
+
+  it('accounts for a sale once when linking and loading run at the same time', async () => {
+    const link = () => test.call('manager', 'POST', url + '/listings', { marketplace: 'WB', sku: '218847301', productId: 2 })
+    for (let i = 0; i < 6; i++) {
+      await test.call('admin', 'POST', url + '/reset')
+      await load()
+      await Promise.all([link(), load(), link()])
+      expect((await test.journal()).sales.filter(s => s.date === '2026-12-09')).toHaveLength(1)
+    }
+  })
+})

@@ -92,7 +92,7 @@ async function lock(client: pg.PoolClient, rows: Row[]) {
 }
 
 // Весь пакет применяется целиком или не применяется вовсе. Остатки проверяем один раз, по итогу всех правок.
-export async function save(client: pg.PoolClient, rows: Row[], userId: number) {
+export async function save(client: pg.PoolClient, rows: Row[], userId: number, source: string | null = null) {
   await lock(client, rows)
   const previous = await journal(client)
   const lines = { receipt: previous.receipts, sale: previous.sales, return: previous.returns }
@@ -110,8 +110,8 @@ export async function save(client: pg.PoolClient, rows: Row[], userId: number) {
     }
     written[index] = await write(client, row)
     await client.query(
-      'INSERT INTO operation_changes (kind, operation_id, user_id, before, after) VALUES ($1,$2,$3,$4,$5)',
-      [kind, written[index], userId, old ? snapshot(old) : null, after && snapshot(after)])
+      'INSERT INTO operation_changes (kind, operation_id, user_id, source, before, after) VALUES ($1,$2,$3,$4,$5,$6)',
+      [kind, written[index], userId, source, old ? snapshot(old) : null, after && snapshot(after)])
   }
   // A backdated or corrected operation must leave enough inventory for every later sale.
   const next = await journal(client)

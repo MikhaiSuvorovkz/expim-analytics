@@ -47,6 +47,6 @@ export function overview(journal: Journal, { from, to, markets }: Filters = {}) 
   return {
     totals, products, sales, returns, receipts, markets: journal.markets, expenseTypes: journal.expenseTypes,
     channels: [...channels.values()].sort((a, b) => b.revenue - a.revenue),
-    first: dates[0] ?? '', last: dates.at(-1) ?? '',
+    first: dates[0] ?? '', last: dates.at(-1) ?? '', pending: journal.pending,
   }
 }

@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { ArrowUpRight, Boxes, ChartNoAxesCombined, ReceiptText, Sparkles, Wallet } from 'lucide-react'
+import { ArrowUpRight, Boxes, CloudAlert, ChartNoAxesCombined, ReceiptText, Sparkles, Wallet } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Metrics, Returned, Sold } from '../../shared/contracts'
-import { Arrow, Empty, date, margin, money, names, percent, short, type View } from './common'
+import { Arrow, Empty, date, margin, money, names, percent, plural, short, type View } from './common'
 import { Report } from './Tables'
 
 const cards = [
@@ -122,8 +122,12 @@ function Insight({ data, open }: View) {
   </button>
 }
 
-export function Dashboard(view: View) {
+export function Dashboard({ review, ...view }: View & { review: () => void }) {
+  const { pending } = view.data
   return <>
+    {pending > 0 && <button className="insight" onClick={review}><CloudAlert size={19}/>
+      <span><b>{pending} {plural(pending, 'операция', 'операции', 'операций')} с площадок ещё не {plural(pending, 'учтена', 'учтены', 'учтены')}.</b> Отчёт
+        неполный. Посмотрите, что с {plural(pending, 'ней', 'ними', 'ними')} сделать.</span><Arrow/></button>}
     <Summary {...view}/>
     <div className="charts"><Trend {...view}/><Expenses {...view}/></div>
     <Insight {...view}/>

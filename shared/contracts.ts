@@ -17,6 +17,7 @@ export type Sale = Line & {
   kind: 'sale'
   marketplace: Market
   items: Expense[]
+  externalId?: string | null // номер операции на площадке, если она загружена
 }
 // Товар, цена и площадка возврата берутся из продажи. Отрицательная сумма в items — площадка вернула удержанное.
 export type Return = Line & {
@@ -25,6 +26,7 @@ export type Return = Line & {
   marketplace: Market
   good: boolean // годный товар возвращается на склад, брак списывается
   items: Expense[]
+  externalId?: string | null
 }
 export type ReturnInput = Pick<Return, 'kind' | 'saleId' | 'date' | 'quantity' | 'good' | 'items'>
 export type Input = Omit<Receipt, 'id'> | Omit<Sale, 'id'> | ReturnInput
@@ -36,6 +38,7 @@ export type Journal = {
   receipts: Receipt[]
   sales: (Sale & { revenue: number; expenses: number })[]
   returns: (Return & { revenue: number; expenses: number })[]
+  pending: number // сколько операций с площадок ещё не учтено
 }
 export type Lot = Receipt & { left: number }
 export type Allocation = { receiptId: number; date: string; quantity: number; price: number }
@@ -62,6 +65,7 @@ export type Overview = {
   receipts: Receipt[]
   first: string
   last: string
+  pending: number
 }
 
 // Склад общий, поэтому этот отчёт не зависит от выбранных площадок.
@@ -95,6 +99,7 @@ export const permissions = {
   'operations.create': 'Добавлять операции',
   'operations.edit': 'Исправлять операции',
   'operations.delete': 'Удалять операции',
+  'imports.run': 'Загружать операции с площадок',
   'catalog.create': 'Добавлять товары, площадки и виды расходов',
   'users.manage': 'Управлять пользователями и ролями',
 } as const
@@ -105,7 +110,7 @@ export type User = { id: number; name: string; login: string; role: string; perm
 // before пуст у новой операции, after — у удалённой.
 export type Change = {
   id: number; kind: Input['kind']; operationId: number
-  at: string; user: string; before: Input | null; after: Input | null
+  at: string; user: string; source: string | null; before: Input | null; after: Input | null
 }
 // Одна правка из пакета. after: null удаляет операцию.
 export type Correction = { kind: Input['kind']; id: number; after: Input | null }
@@ -113,6 +118,27 @@ export type Correction = { kind: Input['kind']; id: number; after: Input | null 
 export type Affected = { id: number; sale: Omit<Sale, 'id'>; available: number }
 
 // Состояние операции площадки. Всё, кроме applied и kept, ещё не учтено и ждёт решения.
+export type SourceStatus = 'applied' | 'kept' | 'sku' | 'sale' | 'stock' | 'manual' | 'error'
+export type SourceLine = {
+  marketplace: Market; externalId: string; kind: 'sale' | 'return'
+  sku: string; title: string; date: string; quantity: number
+  payout: number // к выплате: выручка минус удержания
+  status: SourceStatus; note: string
+}
+export type ImportLine = SourceLine & { operationId: number | null; before: Input | null; after: Input | null }
+export type ImportReport = {
+  id: number; at: string; user: string
+  added: number; changed: number; repeated: number
+  profit: { before: number; after: number }
+  lines: ImportLine[]
+}
+type Side = { count: number; payout: number }
+export type Imports = {
+  next: string // что пришлёт площадка при следующей загрузке
+  waiting: SourceLine[]
+  sources: { marketplace: Market; theirs: Side; ours: Side }[]
+  log: ImportReport[]
+}
 export const minPassword = 8
 
 export function validDate(value: unknown): value is string {

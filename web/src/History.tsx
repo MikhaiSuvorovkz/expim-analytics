@@ -24,7 +24,7 @@ export function Diff({ before, after, data }: { before: Input; after: Input; dat
   return <>{[...new Set([...old.keys(), ...next.keys()])].filter(key => old.get(key) !== next.get(key))
     .map(key => <span key={key}>{key} <s>{old.get(key) ?? 'не было'}</s> → {next.get(key) ?? 'удалено'}</span>)}</>
 }
-function Entry({ change: { before, after, user, at, kind, operationId }, data, named }: {
+function Entry({ change: { before, after, user, at, kind, operationId, source }, data, named }: {
   change: Change; data: Data; named?: boolean
 }) {
   // У новой и удалённой операции показываем все значения, у исправленной — только отличия.
@@ -34,7 +34,7 @@ function Entry({ change: { before, after, user, at, kind, operationId }, data, n
     <b>{!before ? 'Добавлено' : after ? 'Исправлено' : 'Удалено'}
       {named && ' · ' + kinds[kind].toLowerCase() + ' №' + operationId}</b>
     <time>{new Date(at).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</time>
-    <span className="muted">{user}</span>
+    <span className="muted">{source && (source.startsWith('Сброс') ? source : 'Загрузка с ' + source) + ' · '}{user}</span>
     {rows}
   </div>
 }

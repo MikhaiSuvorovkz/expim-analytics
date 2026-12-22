@@ -13,7 +13,7 @@ const journal: Journal = {
   products: [{ id: 1, name: 'Товар А' }, { id: 2, name: 'Товар Б' }, { id: 3, name: 'Товар В' }],
   receipts: [receipt(1, 1, '2026-12-01', 1, 80000), receipt(2, 1, '2026-12-03', 3, 100000), receipt(3, 2, '2026-12-04', 5, 60000)],
   sales: [sale(1, 1, '2026-12-05', 2), sale(2, 1, '2026-12-06', 1, 'WB'), sale(3, 2, '2026-12-07', 2)],
-  returns: [],
+  returns: [], pending: 0,
 }
 const back = (id: number, date: string, good: boolean) => ({ id, kind: 'return' as const, saleId: 3, productId: 2, date, good,
   quantity: 1, price: 150000, marketplace: 'Ozon', revenue: -150000, expenses: 0, items: [] })

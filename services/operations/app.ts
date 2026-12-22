@@ -3,6 +3,7 @@ import type pg from 'pg'
 import { validName, type Change, type Correction, type Input } from '../../shared/contracts'
 import { access, seedUsers } from './access'
 import { cleanName, handleErrors, positive, Refusal, transaction } from './http'
+import { imports } from './imports'
 import { journal, read, save, tables, valid } from './store'
 
 const catalogs = {
@@ -14,10 +15,11 @@ const catalogs = {
 export async function build(db: pg.Pool, logger = true) {
   // Адрес посетителя и HTTPS берём из заголовков только от прокси во внутренней сети.
   const app = Fastify({ logger, trustProxy: 'loopback, uniquelocal' })
-  for (const file of ['./catalog.sql', './access.sql', './returns.sql']) await db.query(read(file))
+  for (const file of ['./catalog.sql', './access.sql', './returns.sql', './imports.sql']) await db.query(read(file))
   await seedUsers(db)
   handleErrors(app)
   access(app, db)
+  imports(app, db)
 
   app.get('/health', { config: { open: true } }, async () => {
     await db.query('SELECT 1 FROM sales LIMIT 1')
@@ -62,7 +64,7 @@ export async function build(db: pg.Pool, logger = true) {
     return { ok: true }
   })
 
-  const history = `SELECT c.id, c.kind, c.operation_id AS "operationId", c.changed_at AS at, u.name AS user, c.before, c.after
+  const history = `SELECT c.id, c.kind, c.operation_id AS "operationId", c.changed_at AS at, u.name AS user, c.source, c.before, c.after
     FROM operation_changes c JOIN users u ON u.id = c.user_id`
   app.get('/api/operations/changes', async () =>
     (await db.query<Change>(history + ' ORDER BY c.id DESC LIMIT 100')).rows)
