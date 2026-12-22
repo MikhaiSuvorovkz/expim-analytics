@@ -6,9 +6,10 @@
     "web": "vite",
     "operations": "tsx watch services/operations/index.ts",
     "analytics": "tsx watch services/analytics/index.ts",
+    "examples": "tsx services/operations/add-examples.ts",
     "check": "tsc --noEmit",
     "build": "npm run check && vite build",
-    "build:services": "esbuild services/operations/index.ts services/analytics/index.ts --bundle --platform=node --target=node22 --format=esm --external:pg-native --outdir=dist-services --out-extension:.js=.mjs --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\"",
+    "build:services": "esbuild services/operations/index.ts services/operations/add-examples.ts services/analytics/index.ts --bundle --platform=node --target=node22 --format=esm --external:pg-native --outdir=dist-services --out-extension:.js=.mjs --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\"",
     "test": "vitest run --root ."
   },
   "dependencies": {

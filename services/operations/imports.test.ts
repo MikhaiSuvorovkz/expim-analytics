@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Change, Compared, ImportReport, Imports, Input } from '../../shared/contracts'
 import { fifo, profitOf } from '../../shared/fifo'
 import { ozon } from './adapters'
+import { addExamples } from './examples'
 import { sandbox } from './sandbox'
 import { snapshot } from './store'
 import { start, type TestApp } from './testing'
@@ -138,5 +139,40 @@ describe.skipIf(!process.env.PGHOST)('marketplace import', () => {
       await Promise.all([link(), load(), link()])
       expect((await test.journal()).sales.filter(s => s.date === '2026-12-09')).toHaveLength(1)
     }
+  })
+})
+
+describe.skipIf(!process.env.PGHOST)('reconciliation examples', () => {
+  let test: TestApp
+  beforeAll(async () => { test = await start() }, 20000)
+  afterAll(() => test?.stop())
+  const url = '/api/operations/imports'
+  const load = async () => (await test.call('manager', 'POST', url)).body as ImportReport
+  const add = () => addExamples(test.db, 1)
+
+  it('shows every kind of difference and keeps earlier operations intact', async () => {
+    await expect(add()).rejects.toThrow('Загрузить')
+    await load()
+    const before = await test.journal()
+    expect(await add()).toBe(23)
+    await expect(add()).rejects.toThrow('уже добавлены')
+
+    const { sources } = (await test.call('manager', 'GET', url)).body as Imports
+    // У WB ещё одна операция ждёт с первой загрузки: её артикул не связан с товаром.
+    expect(sources.map(s => [s.marketplace, s.differences])).toEqual([['Ozon', 8], ['WB', 9]])
+    const lines = (await Promise.all(['Ozon', 'WB'].map(m => test.call('manager', 'GET', url + '/lines?marketplace=' + m)))).flatMap(r => r.body as Compared[])
+    expect([...new Set(lines.flatMap(l => l.different))].sort()).toEqual(
+      ['commission', 'date', 'good', 'logistics', 'price', 'productId', 'quantity', 'return_logistics'])
+    expect([...new Set(lines.map(l => l.status))].sort()).toEqual(['applied', 'kept', 'manual', 'sku', 'stock'])
+    const early = (await test.journal()).sales.filter(s => s.date < '2026-12-12')
+    expect(early).toEqual(before.sales)
+  })
+
+  it('continues the import scenario and disappears on reset', async () => {
+    const report = await load()
+    expect([report.added, report.changed, report.repeated]).toEqual([2, 1, 2])
+    await test.call('admin', 'POST', url + '/reset')
+    const all = await test.journal()
+    expect([profitOf(all), all.sales.length, all.returns.length, all.receipts.length]).toEqual([161000, 3, 0, 5])
   })
 })

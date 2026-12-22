@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import type pg from 'pg'
 import type { Compared, ImportLine, ImportReport, Imports, Input, Journal, Reconciled, SourceLine, SourceStatus } from '../../shared/contracts'
 import { InsufficientStock, InvalidReturn, profitOf } from '../../shared/fifo'
-import { ozon, wildberries, type Incoming } from './adapters'
+import { ozon, wildberries, type Incoming, type Loaded } from './adapters'
 import { positive, Refusal, transaction } from './http'
 import { compare, matches, payout } from './reconcile'
 import { days, idle, known, sandbox } from './sandbox'
@@ -26,7 +26,7 @@ function describe({ marketplace, externalId, kind, data, status, note, productId
   const { sku, title, date, quantity } = data
   return { marketplace, externalId, kind, sku, title, date, quantity, payout: payout(kind, data), status: status as SourceStatus, note, productId }
 }
-function find(all: Journal, { kind, operationId }: Pick<Stored, 'kind' | 'operationId'>) {
+export function find(all: Journal, { kind, operationId }: Pick<Stored, 'kind' | 'operationId'>) {
   return (kind === 'sale' ? all.sales : all.returns).find(line => line.id === operationId)
 }
 
@@ -86,18 +86,37 @@ async function apply(client: pg.PoolClient, stored: Stored, userId: number, forc
 }
 
 // Загрузка, связь артикула и разбор конфликта идут строго по очереди: параллельно они учли бы одну операцию дважды.
-function exclusive<T>(db: pg.Pool, work: (client: pg.PoolClient) => Promise<T>) {
+export function exclusive<T>(db: pg.Pool, work: (client: pg.PoolClient) => Promise<T>) {
   return transaction(db, async client => {
     await client.query('LOCK TABLE imports IN EXCLUSIVE MODE')
     return work(client)
   })
 }
 
-async function settle(client: pg.PoolClient, userId: number) {
+export async function settle(client: pg.PoolClient, userId: number) {
   const lines: ImportLine[] = []
   const queue = (await client.query<Stored>(select + " WHERE status NOT IN ('applied', 'kept', 'manual')" + ordered)).rows
   for (const stored of queue) lines.push(await apply(client, stored, userId))
   return lines
+}
+
+// Сохраняет ответ площадки. Повтор без изменений ничего не меняет, изменённая операция получает новую версию.
+export async function receive(client: pg.PoolClient, importId: number, marketplace: string, { incoming, raw }: Loaded) {
+  const digest = createHash('sha256').update(JSON.stringify(incoming)).digest('hex')
+  const key = [marketplace, incoming.externalId]
+  const last = (await client.query<{ version: number; digest: string }>(
+    `SELECT version, digest FROM source_operations WHERE marketplace = $1 AND external_id = $2`, key)).rows[0]
+  if (last?.digest === digest) return 'repeated'
+  const version = (last?.version ?? 0) + 1
+  await client.query('INSERT INTO listings (marketplace, sku, title) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+    [marketplace, incoming.sku, incoming.title])
+  await client.query('INSERT INTO source_events (marketplace, external_id, version, import_id, raw) VALUES ($1, $2, $3, $4, $5)',
+    [...key, version, importId, JSON.stringify(raw)])
+  await client.query(
+    `INSERT INTO source_operations (marketplace, external_id, kind, version, digest, data, status) VALUES ($1, $2, $3, $4, $5, $6, 'new')
+     ON CONFLICT (marketplace, external_id) DO UPDATE SET version = $4, digest = $5, data = $6, status = 'new'`,
+    [...key, incoming.kind, version, digest, incoming])
+  return last ? 'changed' : 'added'
 }
 
 async function load(client: pg.PoolClient, userId: number): Promise<ImportReport> {
@@ -111,26 +130,7 @@ async function load(client: pg.PoolClient, userId: number): Promise<ImportReport
   }
   const counts = { added: 0, changed: 0, repeated: 0 }
   for (const { marketplace, load } of adapters) {
-    for (const { incoming, raw } of await load(sandbox(day))) {
-      const digest = createHash('sha256').update(JSON.stringify(incoming)).digest('hex')
-      const key = [marketplace, incoming.externalId]
-      const last = (await client.query<{ version: number; digest: string }>(
-        `SELECT version, digest FROM source_operations WHERE marketplace = $1 AND external_id = $2`, key)).rows[0]
-      if (last?.digest === digest) {
-        counts.repeated++
-        continue
-      }
-      counts[last ? 'changed' : 'added']++
-      const version = (last?.version ?? 0) + 1
-      await client.query('INSERT INTO listings (marketplace, sku, title) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
-        [marketplace, incoming.sku, incoming.title])
-      await client.query('INSERT INTO source_events (marketplace, external_id, version, import_id, raw) VALUES ($1, $2, $3, $4, $5)',
-        [...key, version, id, JSON.stringify(raw)])
-      await client.query(
-        `INSERT INTO source_operations (marketplace, external_id, kind, version, digest, data, status) VALUES ($1, $2, $3, $4, $5, $6, 'new')
-         ON CONFLICT (marketplace, external_id) DO UPDATE SET version = $4, digest = $5, data = $6, status = 'new'`,
-        [...key, incoming.kind, version, digest, incoming])
-    }
+    for (const loaded of await load(sandbox(day))) counts[await receive(client, id, marketplace, loaded)]++
   }
   const lines = await settle(client, userId)
   const report = { ...counts, lines, profit: { before, after: profitOf(await journal(client)) } }
