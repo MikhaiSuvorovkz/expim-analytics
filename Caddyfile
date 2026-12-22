@@ -1,0 +1,30 @@
+{
+	admin off
+	servers {
+		# Перед этим контейнером стоит прокси сервера с HTTPS.
+		trusted_proxies static private_ranges
+		trusted_proxies_strict
+	}
+}
+
+:80 {
+	encode zstd gzip
+	header {
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
+		Referrer-Policy same-origin
+		X-Content-Type-Options nosniff
+		X-Robots-Tag noindex
+		-Server
+	}
+	handle /api/analytics/* {
+		reverse_proxy analytics:3000
+	}
+	handle /api/* {
+		reverse_proxy operations:3000
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

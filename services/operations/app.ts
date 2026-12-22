@@ -116,7 +116,8 @@ function checkStock(next: Journal, rows: Row[]) {
 }
 
 export async function build(db: pg.Pool, logger = true) {
-  const app = Fastify({ logger })
+  // Адрес посетителя и HTTPS берём из заголовков только от прокси во внутренней сети.
+  const app = Fastify({ logger, trustProxy: 'loopback, uniquelocal' })
   await db.query(read('./catalog.sql'))
   await db.query(read('./access.sql'))
   await seedUsers(db)

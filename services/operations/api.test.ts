@@ -54,6 +54,21 @@ describe.skipIf(!process.env.PGHOST)('operations API', () => {
     expect((await login('nobody', 'admin-for-tests')).status).toBe(401)
   })
 
+  it('pauses login after ten failures from one address and marks the cookie secure over HTTPS', async () => {
+    const attempt = (password: string, ip: string) => app.inject({
+      method: 'POST', url: '/api/access/login', payload: { login: 'admin', password },
+      headers: { 'x-forwarded-for': ip, 'x-forwarded-proto': 'https' },
+    })
+    const failed = await Promise.all(Array.from({ length: 12 }, () => attempt('wrong-password', '203.0.113.5')))
+    expect(failed.map(r => r.statusCode).sort()).toEqual([...Array(10).fill(401), 429, 429])
+    expect((await attempt('admin-for-tests', '203.0.113.5')).statusCode).toBe(429)
+    // Поддельный адрес перед настоящим не помогает обойти паузу.
+    expect((await attempt('admin-for-tests', '198.51.100.1, 203.0.113.5')).statusCode).toBe(429)
+    const other = await attempt('admin-for-tests', '203.0.113.6')
+    expect(other.statusCode).toBe(200)
+    expect(other.headers['set-cookie']).toContain('; Secure')
+  })
+
   it('lets a manager add but not correct, delete or manage access', async () => {
     const receipt = { kind: 'receipt', date: '2026-12-08', productId: 2, quantity: 1, price: 50000 }
     expect((await call('manager', 'POST', '/api/operations', receipt)).status).toBe(201)

@@ -38,7 +38,9 @@ services:
 
   operations:
     <<: *dev
-    build: .
+    build:
+      context: .
+      target: dev
     command: npm run operations
     environment:
       PGHOST: db

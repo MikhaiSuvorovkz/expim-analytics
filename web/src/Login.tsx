@@ -25,7 +25,7 @@ export function Login({ entered }: { entered: () => void }) {
       <label>Пароль<input name="password" type="password" required autoComplete="current-password"/></label>
       {error && <p role="alert">{error}</p>}
       <button className="primary" disabled={busy}>{busy ? 'Входим…' : 'Войти'}</button>
-      <p>Учётные записи для знакомства с прототипом указаны в README.</p>
+      <p>Логин и пароль для локальной версии указаны в README.</p>
     </form>
   </div>
 }

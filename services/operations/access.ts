@@ -26,8 +26,31 @@ function tokenOf(request: FastifyRequest) {
   const pair = request.headers.cookie?.split(/;\s*/).find(c => c.startsWith(cookie + '='))
   return pair?.slice(cookie.length + 1)
 }
-function setCookie(value: string, age: number) {
+// По HTTPS браузер не должен отправлять сессию на незащищённый адрес.
+function setCookie(request: FastifyRequest, value: string, age: number) {
   return cookie + '=' + value + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + age
+    + (request.protocol === 'https' ? '; Secure' : '')
+}
+
+// Защита от подбора пароля: после 10 неудач подряд вход с этого адреса закрыт на 15 минут.
+const maxFailures = 10
+const pause = 15 * 60 * 1000
+function loginGuard() {
+  const failures = new Map<string, { count: number; until: number }>()
+  return {
+    // Попытку считаем до проверки пароля, иначе параллельные запросы обойдут ограничение.
+    enter(ip: string) {
+      const now = Date.now()
+      if (failures.size > 1000) for (const [key, { until }] of failures) if (until <= now) failures.delete(key)
+      const last = failures.get(ip)
+      const count = last && last.until > now ? last.count : 0
+      if (count >= maxFailures) {
+        throw new Refusal(429, 'Слишком много попыток входа. Повторите через ' + Math.ceil((last!.until - now) / 60000) + ' мин.')
+      }
+      failures.set(ip, { count: count + 1, until: now + pause })
+    },
+    passed(ip: string) { failures.delete(ip) },
+  }
 }
 
 // Первые учётные записи создаём только в пустой таблице. Пароли приходят из окружения.
@@ -58,6 +81,7 @@ function secret(value: unknown) {
 }
 
 export function access(app: FastifyInstance, db: pg.Pool) {
+  const guard = loginGuard()
   // По умолчанию закрыт каждый маршрут, включая журнал для сервиса аналитики.
   app.addHook('onRequest', async request => {
     const { open, permission } = request.routeOptions.config
@@ -75,22 +99,25 @@ export function access(app: FastifyInstance, db: pg.Pool) {
   })
 
   app.post<{ Body: { login?: unknown; password?: unknown } }>('/api/access/login', { config: { open: true } },
-    async ({ body }, reply) => {
+    async (request, reply) => {
+      const { body, ip } = request
+      guard.enter(ip)
       const { rows: [user] } = await db.query<{ id: number; password: string }>(
         'SELECT id, password FROM users WHERE lower(login) = lower($1) AND active', [cleanName(body?.login)])
       // Для неизвестного логина тоже считаем хеш, чтобы время ответа его не выдавало.
       const valid = await matches(typeof body?.password === 'string' ? body.password : '', user?.password ?? nobody)
       if (!user || !valid) throw new Refusal(401, 'Неверный логин или пароль')
+      guard.passed(ip)
       const token = randomBytes(32).toString('base64url')
       await db.query('DELETE FROM sessions WHERE expires_at < now()')
       await db.query("INSERT INTO sessions (token, user_id, expires_at) VALUES ($1, $2, now() + $3 * interval '1 second')",
         [digest(token), user.id, lifetime])
-      return reply.header('set-cookie', setCookie(token, lifetime)).send({ ok: true })
+      return reply.header('set-cookie', setCookie(request, token, lifetime)).send({ ok: true })
     })
   app.post('/api/access/logout', { config: { open: true } }, async (request, reply) => {
     const token = tokenOf(request)
     if (token) await db.query('DELETE FROM sessions WHERE token = $1', [digest(token)])
-    return reply.header('set-cookie', setCookie('', 0)).send({ ok: true })
+    return reply.header('set-cookie', setCookie(request, '', 0)).send({ ok: true })
   })
   app.get('/api/access/me', async request => request.user)
 
