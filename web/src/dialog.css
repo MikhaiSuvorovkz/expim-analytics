@@ -91,7 +91,27 @@ dialog[open] { animation:appear .16s ease-out }
 .verdict.same svg { color:var(--green) }
 .verdict.apart { background:#fff2ea }
 .verdict.apart :is(svg,strong) { color:#ac3603 }
-.compared { margin-bottom:14px; padding:15px 16px; border:1px solid var(--border); border-radius:14px }
+.apart-list { margin-bottom:12px; border:1px solid var(--border); border-radius:12px; overflow:clip }
+.apart-head, .apart-row summary { display:grid; grid-template-columns:16px minmax(0,1fr) minmax(0,1.45fr) 88px; align-items:center; gap:2px 12px; padding:9px 14px }
+.apart-head { background:#fafaf9; color:var(--muted); font-size:12px }
+.apart-head span:first-child { grid-column:2 }
+.apart-head span:last-child, .gap { text-align:right }
+.apart-row { border-top:1px solid #ededeb }
+.apart-row summary { list-style:none; color:inherit; font-size:14px; font-weight:400 }
+.apart-row summary::-webkit-details-marker { display:none }
+.apart-row summary:hover, .apart-row[open] summary { background:#fffaf7 }
+.apart-row summary > svg { color:var(--muted); transition:transform .16s }
+.apart-row[open] summary > svg { transform:rotate(90deg) }
+.what { min-width:0; overflow-wrap:anywhere }
+.what b { font-weight:600 }
+.what small, .differs small { font-size:12px; color:var(--muted) }
+.what small { display:block; margin-top:1px }
+.what em { font-style:normal; color:#8f5600 }
+.differs { display:flex; flex-wrap:wrap; gap:2px 14px; font-size:13px; color:#62625f; font-variant-numeric:tabular-nums }
+.differs b { color:#ac3603; font-weight:600 }
+.pair { white-space:nowrap }
+.gap { font-variant-numeric:tabular-nums; white-space:nowrap }
+.compared { padding:2px 14px 16px 42px; background:#fffaf7 }
 .compared > p { margin:10px 0 0 }
 .compared .actions { flex-wrap:wrap; justify-content:flex-end; margin-top:13px; gap:8px }
 .compared .picker { width:220px }
@@ -101,7 +121,7 @@ dialog[open] { animation:appear .16s ease-out }
 .version { display:contents }
 .version > * { padding:8px 11px; border-radius:8px; overflow-wrap:anywhere }
 .version > :first-child { padding-left:0; color:#62625f }
-.version > .changed { background:#fff2ea; font-weight:600 }
+.version > .changed { background:#ffebdf; font-weight:600 }
 .version.total > * { border-top:1px solid #ededeb; border-radius:0 }
 .version.total > * + * { margin-left:-10px; padding-left:21px }
 .version > .missing { grid-column:3; display:flex; flex-direction:column; justify-content:center; gap:4px; border:1px dashed #e3b99f; background:#fffaf7; color:#62625f; font-size:13px; text-align:center }
@@ -115,7 +135,13 @@ dialog[open] { animation:appear .16s ease-out }
   .leave { padding-inline:16px }
   .filter .picker-trigger { min-width:0; max-width:none; padding-inline:12px }
   .verdict { gap:10px; padding:12px 13px; font-size:13px }
-  .compared { padding:13px 12px }
+  .apart-head, .apart-row summary { grid-template-columns:16px minmax(0,1fr) auto; padding-inline:10px; gap:2px 8px }
+  .apart-head span:last-child, .gap { grid-column:3 }
+  .apart-head span:nth-child(2) { display:none }
+  .apart-row summary { padding-block:11px }
+  .gap { grid-row:1 }
+  .differs { grid-column:2 / -1; margin-top:3px }
+  .compared { padding:2px 10px 14px }
   .compared .actions > * { flex:1 }
   .versions { grid-template-columns:minmax(0,.8fr) repeat(2,minmax(0,1fr)); gap:5px 6px; font-size:13px }
   .versions > b, .version > * { padding-inline:8px }

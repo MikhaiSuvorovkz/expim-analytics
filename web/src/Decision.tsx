@@ -6,7 +6,7 @@ import { Brand, date, kinds, money, type View } from './common'
 import { CatalogPicker } from './Picker'
 
 export const importsUrl = '/api/operations/imports'
-const labels: Record<SourceStatus, string> = {
+export const labels: Record<SourceStatus, string> = {
   applied: 'Учтено', kept: 'Оставлено как в учёте', sku: 'Неизвестный артикул', sale: 'Нет продажи',
   stock: 'Не хватает товара', manual: 'Исправлено вручную', error: 'Нельзя учесть',
 }
@@ -28,9 +28,9 @@ export function useImportAction(changed: View['changed']) {
   return { busy, error, act }
 }
 
-// Операция площадки одной строкой. `state` заменяет статус, когда важнее показать другое.
-export function SourceRow({ line: l, state }: { line: SourceLine; state?: string }) {
-  return <span className="source"><b>{kinds[l.kind]}</b> <Brand market={l.marketplace}/> <span className={'pill ' + (l.status === 'applied' && !state ? 'green' : 'amber')}>{state ?? labels[l.status]}</span>
+// Операция площадки одной строкой.
+export function SourceRow({ line: l }: { line: SourceLine }) {
+  return <span className="source"><b>{kinds[l.kind]}</b> <Brand market={l.marketplace}/> <span className={'pill ' + (l.status === 'applied' ? 'green' : 'amber')}>{labels[l.status]}</span>
     <small>{date(l.date)} · {l.title}, артикул {l.sku} · {l.quantity} шт. · к выплате {money(l.payout)}</small></span>
 }
 

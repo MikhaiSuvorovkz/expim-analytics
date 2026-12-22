@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, TriangleAlert } from 'lucide-react'
+import { CheckCircle2, ChevronRight, TriangleAlert } from 'lucide-react'
 import type { Compared, Market, Reconciled, Version } from '../../shared/contracts'
 import { api, failure } from './api'
 import { Arrow, Brand, date, kinds, money, plural, productOf, type View } from './common'
-import { Decision, importsUrl, SourceRow } from './Decision'
+import { Decision, importsUrl, labels } from './Decision'
 
 const operations = (n: number) => n + ' ' + plural(n, 'операция', 'операции', 'операций')
 
@@ -23,20 +23,28 @@ export function Sources({ sources, open }: { sources: Reconciled[]; open: View['
 type Field = Compared['different'][number]
 // Возврат берёт цену из продажи: исправлять нужно её, а не возврат.
 const onlyParent = ({ kind, different }: Compared) => kind === 'return' && different.length === 1 && different[0] === 'price'
-function Versions({ line, data }: { line: Compared; data: View['data'] }) {
-  const { theirs, ours, different, title, kind } = line
-  const expense = (key: Field) => data.expenseTypes.find(t => t.key === key)?.name ?? 'Удержание'
-  const show = (field: Field, version: Version) => {
-    if (field === 'date') return date(version.date)
-    if (field === 'productId') return version.productId ? productOf(data, version.productId).name : title
-    if (field === 'quantity') return version.quantity + ' шт.'
-    if (field === 'price') return money(version.price)
-    if (field === 'good') return version.good ? 'Годен' : 'Брак'
-    return money(version.items[field] ?? 0)
-  }
+
+function label(field: Field, { kind }: Compared, data: View['data']) {
   const names: Partial<Record<Field, string>> = {
-    date: 'Дата', productId: 'Товар', quantity: 'Количество', price: kind === 'sale' ? 'Цена продажи' : 'Вернули покупателю за шт.', good: 'Состояние',
+    date: 'Дата', productId: 'Товар', quantity: 'Количество', price: kind === 'sale' ? 'Цена' : 'Цена возврата', good: 'Состояние',
   }
+  return names[field] ?? data.expenseTypes.find(t => t.key === field)?.name ?? 'Удержание'
+}
+function show(field: Field, version: Version, { title }: Compared, data: View['data']) {
+  if (field === 'date') return date(version.date)
+  if (field === 'productId') return version.productId ? productOf(data, version.productId).name : title
+  if (field === 'quantity') return version.quantity + ' шт.'
+  if (field === 'price') return money(version.price)
+  if (field === 'good') return version.good ? 'Годен' : 'Брак'
+  return money(version.items[field] ?? 0)
+}
+const reason = ({ status, operationId }: Compared) => operationId ? 'удалено вручную' : labels[status].toLowerCase()
+// По дате и названию товара и так понятно, что изменилось.
+const obvious = (field: Field) => field === 'date' || field === 'productId'
+
+// Две версии операции рядом: что прислала площадка и что записано в учёте.
+function Versions({ line, data }: { line: Compared; data: View['data'] }) {
+  const { theirs, ours, different, kind } = line
   const all: Field[] = ['date', 'productId', 'quantity', 'price', ...(kind === 'return' ? ['good' as const] : []), ...Object.keys(theirs.items) as Field[]]
   const fields = ours ? different : all.filter(f => f !== 'date' && f !== 'productId')
   const same = ours ? all.filter(f => !different.includes(f)) : []
@@ -44,16 +52,39 @@ function Versions({ line, data }: { line: Compared; data: View['data'] }) {
     <div className="versions">
       <span/><b>На площадке</b><b>В учёте</b>
       {fields.map((field, i) => <div className="version" key={field}>
-        <span>{names[field] ?? expense(field)}</span>
-        <span className={ours ? 'changed' : undefined}>{show(field, theirs)}</span>
-        {ours ? <span className="changed">{show(field, ours)}</span> : i === 0 && <span className="missing" style={{ gridRow: 'span ' + (fields.length + 1) }}>
+        <span>{label(field, line, data)}</span>
+        <span className={ours ? 'changed' : undefined}>{show(field, theirs, line, data)}</span>
+        {ours ? <span className="changed">{show(field, ours, line, data)}</span> : i === 0 && <span className="missing" style={{ gridRow: 'span ' + (fields.length + 1) }}>
           <b>Нет в учёте</b>{line.note || (line.operationId ? 'Операцию удалили вручную.' : 'Операция ещё не учтена.')}</span>}
       </div>)}
       <div className="version total"><span>К выплате</span><b>{money(theirs.payout)}</b>{ours && <b>{money(ours.payout)}</b>}</div>
     </div>
     {ours && kind === 'return' && different.includes('price') && <p>Цена возврата берётся из продажи. Когда сойдётся продажа, сойдётся и возврат.</p>}
-    {same.length > 0 && <p>Совпадает: {same.map(f => (names[f] ?? expense(f)).toLowerCase()).join(', ')}.</p>}
+    <p>Артикул {line.sku}, {line.title}.{same.length > 0 && <> Совпадает: {same.map(f => label(f, line, data).toLowerCase()).join(', ')}.</>}</p>
   </>
+}
+
+// Одно расхождение — одна строка. Подробности и кнопки открываются по нажатию.
+function Apart({ line, ...view }: View & { line: Compared }) {
+  const { data } = view
+  const { theirs, ours, different, kind, status } = line
+  const shown = different.slice(0, 3), gap = theirs.payout - (ours?.payout ?? 0)
+  return <details className="apart-row">
+    <summary>
+      <ChevronRight size={16}/>
+      <span className="what"><b>{kinds[kind]} · {show('productId', theirs, line, data)}</b>
+        <small>{date(line.date)}{ours && (status === 'manual' || status === 'kept') && <em> · {labels[status].toLowerCase()}</em>}</small></span>
+      <span className="differs">{ours ? shown.map(field => <span key={field}>{!obvious(field) && label(field, line, data) + ' '}<span className="pair">
+        {show(field, theirs, line, data)} → <b>{show(field, ours, line, data)}</b></span></span>)
+        : <span>Нет в учёте: <b>{reason(line)}</b></span>}
+        {different.length > shown.length && <small>и ещё {different.length - shown.length}</small>}</span>
+      <b className="gap">{gap ? money(gap) : '—'}</b>
+    </summary>
+    <div className="compared">
+      <Versions line={line} data={data}/>
+      <Decision {...view} line={line} restore={line.operationId !== null && !onlyParent(line)}/>
+    </div>
+  </details>
 }
 
 function Matched({ lines, data, open }: { lines: Compared[] } & Pick<View, 'data' | 'open'>) {
@@ -85,11 +116,10 @@ export function Reconciliation({ marketplace, ...view }: View & { marketplace: M
       <span><b>{apart.length ? 'Расхождений: ' + apart.length : 'Всё сходится'}</b>
         {apart.length ? <>По отчёту площадки {money(theirs)}, в учёте {money(ours)}</> : <>{operations(lines.length)} на {money(ours)} к выплате</>}</span>
       {theirs !== ours && <strong><small>Разница</small>{money(theirs - ours)}</strong>}</div>
-    {apart.map(line => <section className="compared" key={line.externalId}>
-      <SourceRow line={line} state={line.ours && line.status !== 'manual' && line.status !== 'kept' ? 'Отличается' : !line.ours && line.operationId ? 'Нет в учёте' : undefined}/>
-      <Versions line={line} data={data}/>
-      <Decision {...view} line={line} restore={line.operationId !== null && !onlyParent(line)}/>
-    </section>)}
+    {apart.length > 0 && <div className="apart-list">
+      <div className="apart-head"><span>Операция</span><span>На площадке → в учёте</span><span>Разница</span></div>
+      {apart.map(line => <Apart key={line.externalId} {...view} line={line}/>)}
+    </div>}
     {apart.length > 0 && same.length > 0 && <details><summary>Сходится · {operations(same.length)}</summary><Matched lines={same} data={data} open={open}/></details>}
     {!apart.length && <Matched lines={same} data={data} open={open}/>}
     <p>Сравниваем выручку, возвраты и удержания площадки. Реклама, свои виды расходов и операции, внесённые вручную, в сверку не входят.</p>
