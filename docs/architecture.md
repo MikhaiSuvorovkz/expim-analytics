@@ -6,8 +6,10 @@
 flowchart LR
   user["Руководитель"] --> web["React и Vite"]
   web -->|"GET /api/analytics/overview"| a["Analytics · Fastify"]
-  web -->|"POST /api/operations"| o["Operations · Fastify"]
-  a -->|"GET /api/operations/journal"| o
+  web -->|"GET /api/analytics/warehouse"| a
+  web -->|"POST и PUT /api/operations"| o["Operations · Fastify"]
+  web -->|"/api/access"| o
+  a -->|"GET /api/operations/journal с cookie пользователя"| o
   o --> db[("PostgreSQL 17")]
   a -.-> f["Общий модуль FIFO"]
   o -.-> f
@@ -24,6 +26,11 @@ erDiagram
   marketplaces ||--o{ sales : "площадка"
   sales ||--o{ sale_expenses : "расходы"
   expense_types ||--o{ sale_expenses : "вид"
+  roles ||--o{ users : "права"
+  users ||--o{ sessions : "вход"
+  users ||--o{ operation_changes : "автор"
+  receipts ||--o{ operation_changes : "история"
+  sales ||--o{ operation_changes : "история"
   marketplaces {
     text name PK
   }
@@ -56,9 +63,57 @@ erDiagram
     int type_id PK, FK
     int amount
   }
+  roles {
+    int id PK
+    text name
+    text[] permissions
+  }
+  users {
+    int id PK
+    text name
+    text login UK
+    text password
+    int role_id FK
+    boolean active
+  }
+  sessions {
+    text token PK
+    int user_id FK
+    timestamptz expires_at
+  }
+  operation_changes {
+    int id PK
+    text kind
+    int operation_id
+    int user_id FK
+    timestamptz changed_at
+    jsonb before
+    jsonb after
+  }
 ```
 
+`operation_changes` ссылается на операцию парой `kind` и `operation_id`. Внешнего ключа здесь нет, потому что поступления и продажи лежат в разных таблицах.
+
 [Схема и начальные данные](../db/init/001-demo.sql) хранят деньги целыми копейками. Каждое поступление образует отдельную партию. В примере одна строка продажи относится к одному товару и содержит расходы за всю строку. [SQL отчёта](../services/operations/journal.sql) получает справочники и операции в одном согласованном снимке PostgreSQL, рассчитывает выручку и сумму расходов по каждой продаже. Сервис аналитики [агрегирует их](../services/analytics/overview.ts) после списания.
+
+## Доступ и исправления
+
+[Миграция доступа](../services/operations/access.sql) создаёт роли, пользователей, сессии и историю изменений. Она безопасно повторяется при каждом запуске и не меняет существующие операции.
+
+- **Проверка в одном месте.** Operations по умолчанию закрывает все маршруты, кроме проверки состояния, входа и выхода. Право указывается рядом с маршрутом. Analytics пересылает cookie пользователя в Operations и своих правил не хранит. Интерфейс скрывает недоступные кнопки, но решение принимает сервер.
+- **Пароли и сессии.** Пароль хранится как scrypt-хеш с солью. В базе лежит только SHA-256 от токена сессии. Cookie недоступна скриптам и не отправляется с чужих сайтов. Смена пароля и закрытие доступа сразу завершают сессии пользователя.
+- **Исправление.** `PUT /api/operations/{receipt|sale}/{id}` блокирует операцию и оба затронутых товара, если товар меняется. Затем обновляет запись и расходы, пишет снимки до и после и заново проверяет всю хронологию FIFO. При дефиците откатывается всё, включая историю. Тип операции сменить нельзя.
+- **История.** `GET /api/operations/{receipt|sale}/{id}/history` возвращает автора, время и оба снимка. Для операций, внесённых до появления пользователей, записи о создании нет.
+
+## Склад
+
+[Отчёт по складу](../services/analytics/warehouse.ts) — отдельный модуль на том же журнале и той же реализации FIFO. Схему БД и Operations для него менять не пришлось. Так же подключаются следующие отчёты.
+
+Запрос `GET /api/analytics/warehouse?from=2026-12-01&to=2026-12-05` возвращает остатки на конец 5 декабря, движения за период и дневную историю склада. Площадка не учитывается, потому что склад общий.
+
+- **Без продаж** — дни с последней продажи либо с поступления, после которого товар снова появился в наличии.
+- **Продано** — доля отгруженного от всего поступившего к выбранной дате.
+- **Хватит на** — остаток, делённый на средние продажи в день за последние 30 дней. Если товар появился позже, берём дни с первого поступления.
 
 ## Справочники и фильтры
 
